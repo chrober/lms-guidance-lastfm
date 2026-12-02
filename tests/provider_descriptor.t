@@ -311,6 +311,12 @@ Plugins::LastFmGuidance::Provider::guidance_provider_log_events_v1([
         source => { label => 'Rotor' }, cache_state => 'miss',
         details => { error => 'HTTP status 429; retryable=yes; retry-after=60s' },
     },
+    {
+        event_version => 'guidance_log_event_v1', level => 'warning', phase => 'prepare',
+        event => 'lastfm_lookup_failed', operation => 'track.getSimilar',
+        source => { label => 'Rotor - Test' }, cache_state => 'miss',
+        details => { error => 'direct Last.fm request was rejected; HTTP status 403; retryable=no' },
+    },
 ], { host => 'fixture' });
 ok(
     scalar(grep { $_->[1] eq 'Last.fm: got 25 similar artists for "Rotor"' }
@@ -331,6 +337,10 @@ ok(scalar(grep { $_->[0] eq 'warning' && $_->[1] eq 'Last.fm request failed for 
     'the existing warning message remains unchanged');
 ok(scalar(grep { $_->[0] eq 'debug' && $_->[1] =~ /HTTP status 429/ && $_->[1] =~ /retry-after=60s/ } @{$Slim::Utils::Log::LOGGER->{lines}}),
     'the additional debug line explains the failed request');
+ok(scalar(grep { $_->[0] eq 'warning' && $_->[1] =~ /HTTP status 403/ && $_->[1] =~ /Pro/ } @{$Slim::Utils::Log::LOGGER->{lines}}),
+    'a rejected lookup reports its HTTP status and possible Pro requirement at warning level');
+ok(scalar(grep { $_->[0] eq 'warning' && $_->[1] eq 'Last.fm lookup failed: HTTP status 429' } @{$Slim::Utils::Log::LOGGER->{lines}}),
+    'other HTTP failures are reported without attributing them to Pro');
 is(Plugins::LastFmGuidance::Provider::_render_log_event({
     event => 'lastfm_prepare_timing', details => {
         local_lookup_ms => 120, online_fetch_ms => 350, total_ms => 510,

@@ -63,7 +63,7 @@ Select one source on the plugin's settings page:
 | Source | Best when you want to… | Requirements |
 | --- | --- | --- |
 | **[LastMix](https://github.com/michaelherger/LastMix)** | Reuse Last.fm similarity information from an existing [LastMix](https://github.com/michaelherger/LastMix) setup | [LastMix](https://github.com/michaelherger/LastMix) must be installed; the source is unavailable otherwise |
-| **API Key** | Access Last.fm directly, maintain a local artist-similarity library, and use offline-preferred retrieval | A valid Last.fm API key |
+| **API Key** | Access Last.fm directly, maintain a local artist-similarity library, and use offline-preferred retrieval | An API key whose owner has an active Last.fm Pro subscription for similarity lookups |
 
 In **[LastMix](https://github.com/michaelherger/LastMix)** mode, the Lyrion provider obtains observations through [LastMix](https://github.com/michaelherger/LastMix); the host resolves them to the local candidate inventory. In **API Key** mode, the native provider obtains the needed source relationships during preparation and scores candidates without further network requests for that job. Newly fetched artist relations are persisted asynchronously, outside the guidance response path.
 
@@ -73,7 +73,7 @@ For API Key mode, you can select an API key configured directly in this provider
 
 - **Lyrion Music Server:** Developed and tested with **Lyrion 9.1**. Older versions may also work, but have not been tested.
 - **Compatible host:** [Better Call Bliss](https://github.com/chrober/lms-better-call-bliss) or [Bliss Mixer Lab](https://github.com/chrober/lms-blissmixer-lab), installed and enabled. Enable Last.fm Guidance separately on the **host plugin's settings page**; installing the provider alone does not affect music selection.
-- **Last.fm data source:** Choose either **[LastMix](https://github.com/michaelherger/LastMix)** (the [LastMix](https://github.com/michaelherger/LastMix) plugin must be installed and enabled) or **API Key** (a valid Last.fm API key is needed). An existing custom key saved in [LastMix](https://github.com/michaelherger/LastMix) can also be reused in API Key mode without enabling [LastMix](https://github.com/michaelherger/LastMix).
+- **Last.fm data source:** Choose either **[LastMix](https://github.com/michaelherger/LastMix)** (the [LastMix](https://github.com/michaelherger/LastMix) plugin must be installed and enabled) or **API Key**. Online similarity lookups require an API key whose owner has an active Last.fm Pro subscription, regardless of which source supplies the key. An existing custom key saved in [LastMix](https://github.com/michaelherger/LastMix) can also be reused in API Key mode without enabling [LastMix](https://github.com/michaelherger/LastMix). Existing offline artist data remains usable without an online lookup.
 - **Native binary:** A compatible `bliss-guidance-lastfm` executable. Official plugin-feed packages include binaries for Windows, macOS, x86_64 Linux, ARM64 Linux, and ARMHF Linux.
 - **Network access:** Needed to fetch Last.fm information that is not already cached. Previously stored artist-similarity data can also be used with the offline-preferred policy when offline.
 

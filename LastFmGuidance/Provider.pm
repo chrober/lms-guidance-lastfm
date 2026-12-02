@@ -462,6 +462,12 @@ sub guidance_provider_log_events_v1 {
             : _log_warning($message);
         if (($event->{event} || '') eq 'lastfm_lookup_failed') {
             my $details = ref($event->{details}) eq 'HASH' ? $event->{details} : {};
+            if (($details->{error} || '') =~ /\bHTTP status\s+(\d{3})\b/) {
+                my $status = $1;
+                my $hint = $status eq '403'
+                    ? '; check the API key and its owner\'s Last.fm Pro subscription' : '';
+                _log_warning("Last.fm lookup failed: HTTP status $status$hint");
+            }
             _log_debug('Last.fm lookup failure details: ' . _safe_json({
                 operation => $event->{operation}, source => $event->{source},
                 cache_state => $event->{cache_state}, error => $details->{error},

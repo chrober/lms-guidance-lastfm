@@ -43,8 +43,8 @@ GUIDANCE_LASTFM_SOURCE
 	DE	Last.fm-Quelle
 
 GUIDANCE_LASTFM_SOURCE_DESC
-	EN	<b>LastMix:</b> Uses the installed LastMix plugin to obtain Last.fm data.<br/><br/><b>API Key:</b> Lets this provider query Last.fm directly using an API key. The provider never silently changes the selected source.
-	DE	<b>LastMix:</b> Verwendet das installierte LastMix-Plugin, um Daten von Last.fm abzurufen.<br/><br/><b>API-Schlüssel:</b> Ermöglicht diesem Anbieter, Last.fm mit einem API-Schlüssel direkt abzufragen. Die gewählte Quelle wird nicht automatisch geändert.
+	EN	<b>LastMix:</b> Uses the installed LastMix plugin to obtain Last.fm data.<br/><br/><b>API Key:</b> Lets this provider query Last.fm directly using an API key. For online similarity lookups, the key owner needs an active Last.fm Pro subscription. The provider never silently changes the selected source.
+	DE	<b>LastMix:</b> Verwendet das installierte LastMix-Plugin, um Daten von Last.fm abzurufen.<br/><br/><b>API-Schlüssel:</b> Ermöglicht diesem Anbieter, Last.fm mit einem API-Schlüssel direkt abzufragen. Für Online-Ähnlichkeitsabfragen benötigt der Schlüsselinhaber ein aktives Last.fm-Pro-Abonnement. Die gewählte Quelle wird nicht automatisch geändert.
 
 GUIDANCE_LASTFM_SOURCE_LASTMIX
 	EN	LastMix
@@ -83,8 +83,8 @@ GUIDANCE_LASTFM_API_KEY_SOURCE_LASTMIX_UNAVAILABLE
 	DE	LastMix (kein eigener API-Schlüssel eingerichtet)
 
 GUIDANCE_LASTFM_API_KEY_DESC
-	EN	Create an API account at last.fm/api/account/create. The key is used only to start the native provider and is not included in optimizer requests, artifacts, logs, or preview results.
-	DE	Erstelle ein API-Konto unter last.fm/api/account/create. Der Schlüssel wird nur zum Starten des nativen Anbieters verwendet und nicht in Optimizer-Anfragen, Dateien, Protokolle oder Vorschauergebnisse aufgenommen.
+	EN	Create an API account at last.fm/api/account/create. The API key owner needs an active Last.fm Pro subscription for similarity lookups. The key is used only to start the native provider and is not included in optimizer requests, artifacts, logs, or preview results.
+	DE	Erstelle ein API-Konto unter last.fm/api/account/create. Für Ähnlichkeitsabfragen benötigt der Inhaber des API-Schlüssels ein aktives Last.fm-Pro-Abonnement. Der Schlüssel wird nur zum Starten des nativen Anbieters verwendet und nicht in Optimizer-Anfragen, Dateien, Protokolle oder Vorschauergebnisse aufgenommen.
 
 GUIDANCE_LASTFM_TRACK_INFLUENCE
 	EN	Similar-track guidance (%)

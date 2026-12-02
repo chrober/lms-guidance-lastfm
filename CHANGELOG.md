@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.11
+
+- Report HTTP status and a possible Last.fm Pro requirement at warning level.
+- Explain the Pro requirement for online similarity lookups in settings and documentation.
+
 ## 0.3.10
 
 - Defer local-only artist persistence when library membership is unavailable,
