@@ -4,6 +4,8 @@
 
 **Bliss Guidance: Last.fm** is an optional plugin for [Lyrion Music Server (LMS)](https://lyrion.org/) that contributes Last.fm **similar-track** and **similar-artist** information to [Better Call Bliss](https://github.com/chrober/lms-better-call-bliss) and [Bliss Mixer Lab](https://github.com/chrober/lms-blissmixer-lab).
 
+**Last.fm Pro required for online similarity lookups:** The Last.fm account owning the API key used for these lookups needs an active Pro subscription. This applies whether the request is made directly or through [LastMix](https://github.com/michaelherger/LastMix). Previously stored artist relationships may still be usable offline. [Bliss Guidance: ListenBrainz](https://github.com/chrober/lms-guidance-listenbrainz) is a free alternative for similar-artist and similar-recording guidance, without a subscription, account or API key; its Lyrion plugin is not released yet.
+
 **Bliss-first by design:** Bliss determines the eligible local music and remains responsible for acoustic quality and repeat rules. Within that allowed pool, Last.fm similar-track and similar-artist evidence can influence candidate shortlisting and ranking. It cannot introduce remote or otherwise ineligible tracks or override repeat rules. Unlike [LastMix](https://github.com/michaelherger/LastMix), which can create mixes based on Last.fm recommendations, Last.fm Guidance only contributes additional guidance to compatible Bliss hosts; it does not create mixes or control playback by itself.
 
 As an extra benefit, you can store Last.fm **artist similarity** information locally for offline-friendly listening, such as running Lyrion on a Raspberry Pi while travelling.
@@ -62,7 +64,7 @@ Select one source on the plugin's settings page:
 
 | Source | Best when you want to… | Requirements |
 | --- | --- | --- |
-| **[LastMix](https://github.com/michaelherger/LastMix)** | Reuse Last.fm similarity information from an existing [LastMix](https://github.com/michaelherger/LastMix) setup | [LastMix](https://github.com/michaelherger/LastMix) must be installed; the source is unavailable otherwise |
+| **[LastMix](https://github.com/michaelherger/LastMix)** | Reuse Last.fm similarity information from an existing [LastMix](https://github.com/michaelherger/LastMix) setup | [LastMix](https://github.com/michaelherger/LastMix) must be installed; online similarity lookups require a Pro-backed API key |
 | **API Key** | Access Last.fm directly, maintain a local artist-similarity library, and use offline-preferred retrieval | An API key whose owner has an active Last.fm Pro subscription for similarity lookups |
 
 In **[LastMix](https://github.com/michaelherger/LastMix)** mode, the Lyrion provider obtains observations through [LastMix](https://github.com/michaelherger/LastMix); the host resolves them to the local candidate inventory. In **API Key** mode, the native provider obtains the needed source relationships during preparation and scores candidates without further network requests for that job. Newly fetched artist relations are persisted asynchronously, outside the guidance response path.
