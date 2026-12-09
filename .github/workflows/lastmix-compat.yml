@@ -1,0 +1,124 @@
+name: LastMix compatibility
+
+on:
+  pull_request:
+    paths:
+      - LastFmGuidance/Provider.pm
+      - tests/provider_descriptor.t
+      - tests/compat/**
+      - .github/workflows/lastmix-compat.yml
+  push:
+    branches: [main]
+    paths:
+      - LastFmGuidance/Provider.pm
+      - tests/provider_descriptor.t
+      - tests/compat/**
+      - .github/workflows/lastmix-compat.yml
+  schedule:
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lastmix-compat-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compatibility:
+    name: LastMix (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: baseline
+            ref: d6876b0a742000ffc1394c006be9a1ef5c6ffa6f
+          - target: upstream
+            ref: master
+    steps:
+      - name: Check out provider
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check out LastMix
+        uses: actions/checkout@v4
+        with:
+          repository: michaelherger/LastMix
+          ref: ${{ matrix.ref }}
+          path: upstream/Plugins/LastMix
+          persist-credentials: false
+
+      - name: Report upstream revision
+        run: |
+          sha="$(git -C upstream/Plugins/LastMix rev-parse HEAD)"
+          echo "LastMix commit: https://github.com/michaelherger/LastMix/commit/$sha" >> "$GITHUB_STEP_SUMMARY"
+          echo "LastMix commit: $sha"
+
+      - name: Install Perl dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libjson-xs-perl liburi-perl
+
+      - name: Run existing provider contract tests
+        run: perl tests/provider_descriptor.t
+
+      - name: Run actual upstream contract tests with network disabled
+        shell: bash
+        run: |
+          set -o pipefail
+          sudo unshare --net --setgid "$(id -g)" --setuid "$(id -u)" -- \
+            env -i PATH="$PATH" HOME="$HOME" LASTMIX_LIB="$PWD/upstream" \
+            perl tests/compat/lastmix.t | tee lastmix-compat.log
+
+      - name: Add test output to workflow summary
+        if: always()
+        run: |
+          if [[ -f lastmix-compat.log ]]; then
+            echo '### Compatibility tests' >> "$GITHUB_STEP_SUMMARY"
+            echo '~~~text' >> "$GITHUB_STEP_SUMMARY"
+            cat lastmix-compat.log >> "$GITHUB_STEP_SUMMARY"
+            echo '~~~' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  report:
+    name: Manage scheduled compatibility issue
+    needs: compatibility
+    if: always() && github.event_name == 'schedule' && (needs.compatibility.result == 'failure' || needs.compatibility.result == 'success')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Create, update or close compatibility issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_TITLE: "[automation] LastMix compatibility requires review"
+          RESULT: ${{ needs.compatibility.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          issue_number="$(gh issue list --repo "$GITHUB_REPOSITORY" \
+            --state open --search "in:title $ISSUE_TITLE" --limit 100 \
+            --json number,title --jq 'map(select(.title == env.ISSUE_TITLE)) | .[0].number // empty')"
+          if [[ "$RESULT" == failure ]]; then
+            printf '%s\n' \
+              'The scheduled LastMix compatibility workflow failed.' \
+              '' \
+              "Review the baseline and upstream jobs, their tested LastMix commits, and test output: $RUN_URL" \
+              '' \
+              'A failure may indicate an upstream interface change, a local regression, or a CI infrastructure problem.' \
+              > issue.md
+            if [[ -n "$issue_number" ]]; then
+              gh issue edit "$issue_number" --repo "$GITHUB_REPOSITORY" --body-file issue.md
+            else
+              gh issue create --repo "$GITHUB_REPOSITORY" --title "$ISSUE_TITLE" --body-file issue.md
+            fi
+          elif [[ -n "$issue_number" ]]; then
+            gh issue close "$issue_number" --repo "$GITHUB_REPOSITORY" \
+              --comment "The scheduled LastMix compatibility checks passed again: $RUN_URL"
+          fi

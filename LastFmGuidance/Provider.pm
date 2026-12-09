@@ -163,6 +163,9 @@ sub _provider_status_for_source {
     if (($source || '') eq 'lastmix') {
         return { available => 0, reason => 'lastmix_unavailable', program => $program }
             unless _lastmix_available();
+        my $api_error = _lastmix_api_error();
+        return { available => 0, reason => 'lastmix_unavailable', program => $program, diagnostic => $api_error }
+            if length $api_error;
     }
     else {
         return { available => 0, reason => 'native_binary_incompatible', program => $program }
@@ -298,8 +301,9 @@ sub guidance_provider_acquire_artifacts_v1 {
         unless length $path;
     return $on_complete->({ available => 0, artifacts => [], diagnostic => 'trusted LastMix source tracks are missing' })
         unless ref($sources) eq 'ARRAY';
-    return $on_complete->({ available => 0, artifacts => [], diagnostic => 'LastMix API is unavailable' })
-        unless eval { require Plugins::LastMix::LFM; 1 };
+    my $api_error = _lastmix_api_error();
+    return $on_complete->({ available => 0, artifacts => [], diagnostic => $api_error })
+        if length $api_error;
 
     my (@requests, %seen_track, %seen_artist);
     for my $track (@$sources) {
@@ -745,6 +749,16 @@ sub _lastmix_available {
     return 0 unless eval { require Slim::Utils::PluginManager; 1 };
     return scalar grep { $_ eq 'Plugins::LastMix::Plugin' }
         Slim::Utils::PluginManager->enabledPlugins();
+}
+
+# LastMix exposes an internal Perl interface, not a versioned API.
+# Check the actual capabilities instead of assuming a particular release.
+sub _lastmix_api_error {
+    return 'LastMix API is unavailable'
+        unless eval { require Plugins::LastMix::LFM; 1 };
+    my @missing = grep { !Plugins::LastMix::LFM->can($_) }
+        qw(getSimilarTracks getSimilarArtists);
+    return @missing ? 'LastMix API is incompatible: missing ' . join(', ', @missing) : '';
 }
 
 sub _program_path {

@@ -135,6 +135,24 @@ $Slim::Utils::Prefs::PREFS->set(source => 'lastmix');
     $INC{'Plugins/LastMix/LFM.pm'} = __FILE__;
 }
 
+is(Plugins::LastFmGuidance::Provider::_lastmix_api_error(), '',
+    'runtime check accepts both required LastMix methods');
+{
+    no warnings 'redefine';
+    local *Plugins::LastMix::LFM::getSimilarArtists;
+    like(Plugins::LastFmGuidance::Provider::_lastmix_api_error(), qr/missing getSimilarArtists/,
+        'runtime check identifies the missing upstream method');
+    my $result;
+    Plugins::LastFmGuidance::Provider::guidance_provider_acquire_artifacts_v1(
+        { source => 'lastmix' },
+        { artifact_path => 'unused-incompatible-lastmix.json', source_tracks => [] },
+        sub { $result = shift },
+    );
+    ok(!$result->{available}, 'incompatible LastMix is rejected without calling it');
+    like($result->{diagnostic}, qr/missing getSimilarArtists/, 'acquisition returns a useful diagnostic');
+}
+is(Plugins::LastFmGuidance::Provider::_lastmix_api_error(), '', 'runtime check recovers when method is restored');
+
 my ($artifact_fh, $artifact_path) = tempfile();
 close $artifact_fh;
 my $acquisition;
