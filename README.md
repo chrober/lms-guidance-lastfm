@@ -4,7 +4,7 @@
 
 **Bliss Guidance: Last.fm** is an optional plugin for [Lyrion Music Server (LMS)](https://lyrion.org/) that contributes Last.fm **similar-track** and **similar-artist** information to [Better Call Bliss](https://github.com/chrober/lms-better-call-bliss) and [Bliss Mixer Lab](https://github.com/chrober/lms-blissmixer-lab).
 
-**Last.fm Pro required for online similarity lookups:** The Last.fm account owning the API key used for these lookups needs an active Pro subscription. This applies whether the request is made directly or through [LastMix](https://github.com/michaelherger/LastMix). Previously stored artist relationships may still be usable offline. [Bliss Guidance: ListenBrainz](https://github.com/chrober/lms-guidance-listenbrainz) is a free alternative for similar-artist and similar-recording guidance, without a subscription, account or API key.
+**Last.fm Pro required for online similarity lookups:** The Last.fm account owning the API key used for these lookups needs an active Pro subscription. This applies whether the request is made directly or through [LastMix](https://github.com/michaelherger/LastMix). Previously stored artist relationships may still be usable offline. [Bliss Guidance: ListenBrainz](https://github.com/chrober/lms-guidance-listenbrainz) is a free alternative for similar-artist and similar-track guidance, without a subscription, account or API key.
 
 **Bliss-first by design:** Bliss determines the eligible local music and remains responsible for acoustic quality and repeat rules. Within that allowed pool, Last.fm similar-track and similar-artist evidence can influence candidate shortlisting and ranking. It cannot introduce remote or otherwise ineligible tracks or override repeat rules. Unlike [LastMix](https://github.com/michaelherger/LastMix), which can create mixes based on Last.fm recommendations, Last.fm Guidance only contributes additional guidance to compatible Bliss hosts; it does not create mixes or control playback by itself.
 
@@ -14,7 +14,7 @@ As an extra benefit, you can store Last.fm **artist similarity** information loc
 
 ### Discover musically related tracks and artists
 
-*"I want Bliss to consider more than how two recordings sound."*
+*"I want Bliss to consider more than how two tracks sound."*
 
 Use Last.fm **similar-track** and **similar-artist** relationships as additional evidence when a compatible Bliss plugin chooses music. This can help the host favor tracks that are related according to Last.fm while remaining within the selection already allowed by Bliss.
 
@@ -38,7 +38,7 @@ With the **API Key** source, you can download artist similarity information for 
 
 ## Key features
 
-- **Similar-track guidance:** Last.fm's recording-level relationships can influence the host's selection.
+- **Similar-track guidance:** Last.fm's track relationships can influence the host's selection.
 - **Similar-artist guidance:** Artist relationships offer a complementary view of musical similarity.
 - **Two sources:** Reuse information from the separately installed **[LastMix](https://github.com/michaelherger/LastMix)** plugin, or query Last.fm directly with an **API Key**.
 - **Local artist-similarity library:** With the API Key source, fetch and store artist relationships for use across sessions, including offline-preferred use.
@@ -55,7 +55,7 @@ With the **API Key** source, you can download artist similarity information for 
 | [Bliss Mixer Lab](https://github.com/chrober/lms-blissmixer-lab) | Experimental **Bliss (Lab)** Don't Stop the Music mixes that can use Last.fm guidance | One of the two compatible hosts |
 | [Library Signals](https://github.com/chrober/lms-guidance-library-signals) | Separate optional guidance from play counts, last-played dates, and library age | No |
 | **Last.fm Guidance** | Additional similar-track and similar-artist evidence for already Bliss-eligible candidates | This plugin |
-| [ListenBrainz Guidance](https://github.com/chrober/lms-guidance-listenbrainz) | Separate optional similar-recording and similar-artist guidance | No |
+| [ListenBrainz Guidance](https://github.com/chrober/lms-guidance-listenbrainz) | Separate optional similar-track and similar-artist guidance | No |
 
 Install **Better Call Bliss**, **Bliss Mixer Lab**, or both, and enable Last.fm Guidance on each host's settings page where you want to use it. The provider never creates mixes on its own; candidate eligibility, acoustic similarity, and hard repeat constraints remain under the host's control.
 
