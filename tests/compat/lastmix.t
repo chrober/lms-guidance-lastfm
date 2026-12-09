@@ -14,6 +14,11 @@ BEGIN {
         unless $ENV{LASTMIX_LIB} && -f "$ENV{LASTMIX_LIB}/Plugins/LastMix/LFM.pm";
     unshift @INC, $ENV{LASTMIX_LIB};
 
+    # LMS defines these compile-time logging constants in the main package.
+    package main;
+    use constant INFOLOG => 0;
+    use constant DEBUGLOG => 0;
+
     package TestPrefs;
     sub new { bless {}, shift }
     sub init { my ($self, $defaults) = @_; $self->{$_} //= $defaults->{$_} for keys %$defaults }
