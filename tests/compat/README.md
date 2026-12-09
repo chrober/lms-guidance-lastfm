@@ -1,6 +1,6 @@
 # LastMix compatibility monitoring
 
-The provider calls the internal LastMix Perl interface, which is not guaranteed stable. The dedicated workflow checks both a baseline commit and current upstream `master`, daily (05:23 UTC), on relevant PRs/pushes, and manually. It does not modify LastMix or make live Last.fm requests.
+The provider calls the internal LastMix Perl interface, which is not guaranteed stable. The dedicated workflow checks both a baseline commit and current upstream `master`, weekly (Mondays at 05:23 UTC), on relevant PRs/pushes, and manually. It does not modify LastMix or make live Last.fm requests.
 
 The contract tests load real upstream `LFM.pm`, exercise the provider, stub only LMS services/HTTP, and run in a network namespace with dummy credentials. They test callback delivery, MBID/name fallback, response shape, key selection, evidence generation and errors. The test remains outside the normal release suite, which has no upstream dependency.
 
