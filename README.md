@@ -55,6 +55,7 @@ With the **API Key** source, you can download artist similarity information for 
 | [Bliss Mixer Lab](https://github.com/chrober/lms-blissmixer-lab) | Experimental **Bliss (Lab)** Don't Stop the Music mixes that can use Last.fm guidance | One of the two compatible hosts |
 | [Library Signals](https://github.com/chrober/lms-guidance-library-signals) | Separate optional guidance from play counts, last-played dates, and library age | No |
 | **Last.fm Guidance** | Additional similar-track and similar-artist evidence for already Bliss-eligible candidates | This plugin |
+| [ListenBrainz Guidance](https://github.com/chrober/lms-guidance-listenbrainz) | Separate optional similar-recording and similar-artist guidance | No |
 
 Install **Better Call Bliss**, **Bliss Mixer Lab**, or both, and enable Last.fm Guidance on each host's settings page where you want to use it. The provider never creates mixes on its own; candidate eligibility, acoustic similarity, and hard repeat constraints remain under the host's control.
 
