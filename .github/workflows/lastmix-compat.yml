@@ -15,7 +15,7 @@ on:
       - tests/compat/**
       - .github/workflows/lastmix-compat.yml
   schedule:
-    - cron: "23 5 * * *"
+    - cron: "23 5 * * 1"
   workflow_dispatch:
 
 permissions:
