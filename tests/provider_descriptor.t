@@ -38,6 +38,8 @@ require 'LastFmGuidance/Provider.pm';
 
 my $descriptor = Plugins::LastFmGuidance::Provider::guidance_provider_descriptor_v1();
 is($descriptor->{protocol_version}, 1, 'publishes descriptor protocol v1');
+is($descriptor->{native_spi}{spi_version}, 3, 'native descriptor requires guidance SPI v3');
+is($descriptor->{native_spi}{protocol}, 'bliss-guidance-jsonl-v3', 'native protocol is v3');
 is($descriptor->{provider_id}, 'lastfm', 'publishes stable Last.fm provider ID');
 is($descriptor->{display_name}, 'Bliss Guidance: Last.fm', 'publishes the Bliss Guidance display name');
 is($descriptor->{settings_uri}, 'plugins/LastFmGuidance/settings/lastfmguidance.html', 'owns a separate provider settings page');
@@ -205,7 +207,7 @@ is($status->{reason}, 'native_binary_missing', 'missing native binary is reporte
     no warnings 'redefine';
     local *Plugins::LastFmGuidance::Provider::_program_path = sub { return $binary_path };
     local *Plugins::LastFmGuidance::Provider::_binary_version = sub {
-        return '{"schema_version":1,"program":"bliss-guidance-lastfm","version":"0.1.3","provider_id":"lastfm-guidance","spi_version":2,"acquisition_modes":["artifact","direct"],"offline_graph_schema_version":2,"graph_commands":["status","sync","compact","delete"],"channel_policies":{"lastfm_track":["bounded_influence"],"lastfm_artist":["bounded_influence","target_share"]}}';
+        return '{"schema_version":1,"program":"bliss-guidance-lastfm","version":"0.1.3","provider_id":"lastfm-guidance","spi_version":3,"acquisition_modes":["artifact","direct"],"offline_graph_schema_version":2,"graph_commands":["status","sync","compact","delete"],"channel_policies":{"lastfm_track":["bounded_influence"],"lastfm_artist":["bounded_influence","target_share"]}}';
     };
     $Slim::Utils::Prefs::PREFS->set(source => 'api_key');
     $Slim::Utils::Prefs::PREFS->set(api_key => 'test-direct-api-key');
@@ -233,7 +235,7 @@ is($status->{reason}, 'native_binary_missing', 'missing native binary is reporte
     no warnings 'redefine';
     local *Plugins::LastFmGuidance::Provider::_program_path = sub { return $binary_path };
     local *Plugins::LastFmGuidance::Provider::_binary_version = sub {
-        return '{"schema_version":1,"program":"bliss-guidance-lastfm","version":"0.1.3","provider_id":"lastfm-guidance","spi_version":2,"acquisition_modes":["artifact","direct"],"channel_policies":{"lastfm_track":["bounded_influence"],"lastfm_artist":["bounded_influence","target_share"]}}';
+        return '{"schema_version":1,"program":"bliss-guidance-lastfm","version":"0.1.3","provider_id":"lastfm-guidance","spi_version":3,"acquisition_modes":["artifact","direct"],"channel_policies":{"lastfm_track":["bounded_influence"],"lastfm_artist":["bounded_influence","target_share"]}}';
     };
     $Slim::Utils::Prefs::PREFS->set(source => 'api_key');
     my $incompatible = Plugins::LastFmGuidance::Provider::guidance_provider_status_v1();
@@ -277,6 +279,7 @@ is($status->{reason}, 'native_binary_missing', 'missing native binary is reporte
         lastfm_artist_level => 75,
         diagnostic_level => 'debug',
     }, 'direct API mode passes only trusted non-secret native configuration');
+    is($config->{spi_version}, 3, 'native launch configuration requests v3');
     unlike(encode_json($config), qr/test-direct-api-key/,
         'direct native configuration never serializes the API key');
     $Slim::Utils::Prefs::PREFS->set(artist_refresh_days => 30);
