@@ -61,6 +61,16 @@ sub guidance_provider_descriptor_v1 {
         capabilities => [qw(lastfm_similarity lastfm_acquisition)],
         scopes => [qw(global_candidate edge_candidate)],
         settings_schema_version => 1,
+        presentation => {
+            channel_labels => {
+                lastfm_artist => 'GUIDANCE_LASTFM_CHANNEL_ARTIST',
+                lastfm_track => 'GUIDANCE_LASTFM_CHANNEL_TRACK',
+            },
+            explanations => {
+                'lastfm.similar_artist' => 'GUIDANCE_LASTFM_EXPLANATION_ARTIST',
+                'lastfm.similar_track' => 'GUIDANCE_LASTFM_EXPLANATION_TRACK',
+            },
+        },
         controls => [
             {
                 key => 'source', type => 'enum', values => [qw(lastmix api_key)],

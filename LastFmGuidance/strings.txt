@@ -2,6 +2,22 @@ PLUGIN_LASTFMGUIDANCE_NAME
 	EN	Bliss Guidance: Last.fm
 	DE	Bliss Guidance: Last.fm
 
+GUIDANCE_LASTFM_CHANNEL_ARTIST
+	EN	Last.fm similar-artist
+	DE	Last.fm-Ähnlichkeit von Interpreten
+
+GUIDANCE_LASTFM_CHANNEL_TRACK
+	EN	Last.fm similar-track
+	DE	Last.fm-Ähnlichkeit von Titeln
+
+GUIDANCE_LASTFM_EXPLANATION_ARTIST
+	EN	Last.fm similar artist
+	DE	Ähnlicher Interpret laut Last.fm
+
+GUIDANCE_LASTFM_EXPLANATION_TRACK
+	EN	Last.fm similar track
+	DE	Ähnlicher Titel laut Last.fm
+
 PLUGIN_LASTFMGUIDANCE_DESC
 	EN	Optional Last.fm similarity guidance for compatible Bliss hosts
 	DE	Optionale Last.fm-Ähnlichkeitsgewichtung für kompatible Bliss-Plugins
