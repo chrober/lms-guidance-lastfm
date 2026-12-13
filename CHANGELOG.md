@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.12
+
+- Retain WARN as the default plugin log level.
+- Guard LastMix integration against incompatible upstream interfaces.
+
 ## 0.3.11
 
 - Report HTTP status and a possible Last.fm Pro requirement at warning level.
