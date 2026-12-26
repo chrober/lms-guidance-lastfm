@@ -221,11 +221,14 @@ is_deeply(
         no warnings 'redefine';
         local *Plugins::LastFmGuidance::Provider::_provider_status_for_source = sub { {available=>1, program=>'/trusted/provider'} };
         my $config = Plugins::LastFmGuidance::Provider::guidance_provider_native_spi_config_v1(
-            {source=>'lastmix'}, {provider_artifacts=>$generic_result->{artifacts}});
+            {source=>'lastmix'}, {provider_artifacts=>$generic_result->{artifacts},
+                anchors=>[], anchor_tracks=>[], candidate_tracks=>[]});
         is_deeply($config->{artifacts}, $generic_result->{artifacts}, 'generic acquired artifact reaches the native provider');
+        ok($config->{options}{include_seed_artist}, 'frozen job bindings retain Lab source-artist continuity');
     } else {
         fail('recording evidence retains the exact frozen anchor and candidate IDs');
         fail('generic acquired artifact reaches the native provider');
+        fail('frozen job bindings retain Lab source-artist continuity');
     }
 }
 {

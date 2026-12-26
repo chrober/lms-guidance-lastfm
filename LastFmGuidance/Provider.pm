@@ -74,6 +74,7 @@ sub guidance_provider_descriptor_v1 {
             },
             explanations => {
                 'lastfm.similar_artist' => 'GUIDANCE_LASTFM_EXPLANATION_ARTIST',
+                'lastfm.seed_artist' => 'GUIDANCE_LASTFM_EXPLANATION_SEED_ARTIST',
                 'lastfm.similar_track' => 'GUIDANCE_LASTFM_EXPLANATION_TRACK',
             },
         },
@@ -267,6 +268,12 @@ sub guidance_provider_native_spi_config_v1 {
         lastfm_artist_level => $effective->{lastfm_artist_level},
         diagnostic_level => _diagnostic_level(),
     };
+    # A host supplying the complete frozen Track bindings supports the
+    # established source-artist continuity policy without host-name checks.
+    $options->{include_seed_artist} = JSON::PP::true
+        if ref($trusted_context->{anchors}) eq 'ARRAY'
+            && ref($trusted_context->{anchor_tracks}) eq 'ARRAY'
+            && ref($trusted_context->{candidate_tracks}) eq 'ARRAY';
     if ($effective->{source} eq 'lastmix') {
         my $artifact = $trusted_context->{lastfm_relations_artifact};
         if (ref($artifact) ne 'HASH' && ref($trusted_context->{provider_artifacts}) eq 'ARRAY') {

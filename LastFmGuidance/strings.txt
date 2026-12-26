@@ -14,6 +14,10 @@ GUIDANCE_LASTFM_EXPLANATION_ARTIST
 	EN	Last.fm similar artist
 	DE	Ähnlicher Interpret laut Last.fm
 
+GUIDANCE_LASTFM_EXPLANATION_SEED_ARTIST
+	EN	Same artist as a source track
+	DE	Gleicher Interpret wie ein Ausgangstitel
+
 GUIDANCE_LASTFM_EXPLANATION_TRACK
 	EN	Last.fm similar track
 	DE	Ähnlicher Titel laut Last.fm
