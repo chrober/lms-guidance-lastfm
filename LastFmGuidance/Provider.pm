@@ -62,6 +62,10 @@ sub guidance_provider_descriptor_v1 {
         scopes => [qw(global_candidate edge_candidate)],
         settings_schema_version => 1,
         presentation => {
+            similarity_logging => {
+                source_label => 'Last.fm', compact_label => 'last.fm',
+                channel_roles => { lastfm_artist => 'artist', lastfm_track => 'track' },
+            },
             channel_labels => {
                 lastfm_artist => 'GUIDANCE_LASTFM_CHANNEL_ARTIST',
                 lastfm_track => 'GUIDANCE_LASTFM_CHANNEL_TRACK',
@@ -86,6 +90,8 @@ sub guidance_provider_descriptor_v1 {
                 key => 'lastfm_track_influence', type => 'integer', minimum => 0,
                 maximum => 100, factory_default => 25, host_overridable => 1,
                 guidance_channel => 'lastfm_track', render_as => 'slider',
+                guidance_signal_interpretation => 'positive_score',
+                guidance_confidence_handling => 'ignore', guidance_combination => 'independent',
                 label_token => 'GUIDANCE_LASTFM_TRACK_INFLUENCE',
                 help_token => 'GUIDANCE_LASTFM_TRACK_INFLUENCE_DESC',
             },
@@ -106,6 +112,8 @@ sub guidance_provider_descriptor_v1 {
                 guidance_channel => 'lastfm_artist', render_as => 'slider',
                 guidance_policy => 'target_share_or_bounded',
                 guidance_mode_key => 'lastfm_artist_mode',
+                guidance_signal_interpretation => 'positive_presence',
+                guidance_confidence_handling => 'ignore', guidance_combination => 'independent',
                 label_token => 'GUIDANCE_LASTFM_ARTIST_LEVEL',
                 help_token => 'GUIDANCE_LASTFM_ARTIST_LEVEL_DESC',
             },

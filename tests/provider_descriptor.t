@@ -43,6 +43,10 @@ is($descriptor->{native_spi}{protocol}, 'bliss-guidance-jsonl-v3', 'native proto
 is($descriptor->{native_spi}{host_budget_ms}, 12000, 'host budget covers the native acquisition deadline');
 is($descriptor->{presentation}{channel_labels}{lastfm_artist}, 'GUIDANCE_LASTFM_CHANNEL_ARTIST',
     'artist channel has a provider-owned translation token');
+is_deeply($descriptor->{presentation}{similarity_logging}, {
+    source_label=>'Last.fm', compact_label=>'last.fm',
+    channel_roles=>{lastfm_artist=>'artist', lastfm_track=>'track'},
+}, 'generic hosts can present Last.fm similarity without a provider-name branch');
 is($descriptor->{presentation}{explanations}{'lastfm.similar_track'}, 'GUIDANCE_LASTFM_EXPLANATION_TRACK',
     'track explanation has a provider-owned translation token');
 is($descriptor->{provider_id}, 'lastfm', 'publishes stable Last.fm provider ID');
@@ -63,6 +67,9 @@ is_deeply($controls{source}{option_labels}, {
 is($controls{source}{host_overridable}, 0,
     'acquisition source belongs only to the provider settings');
 is($controls{lastfm_track_influence}{factory_default}, 25, 'track guidance defaults to 25 percent');
+is($controls{lastfm_track_influence}{guidance_signal_interpretation}, 'positive_score', 'track policy uses the observed similarity strength');
+is($controls{lastfm_track_influence}{guidance_confidence_handling}, 'ignore', 'track policy retains its established confidence behavior');
+is($controls{lastfm_track_influence}{guidance_combination}, 'independent', 'track policy combines independently');
 is($controls{lastfm_artist_mode}{factory_default}, 'target_share', 'artist strategy defaults to target share');
 is_deeply($controls{lastfm_artist_mode}{option_labels}, {
     target_share => 'GUIDANCE_LASTFM_ARTIST_MODE_TARGET_SHARE',
@@ -73,6 +80,9 @@ is($controls{lastfm_artist_level}{guidance_policy}, 'target_share_or_bounded',
     'artist level publishes the shared target-share or bounded policy contract');
 is($controls{lastfm_artist_level}{guidance_mode_key}, 'lastfm_artist_mode',
     'artist level identifies the provider-owned strategy control');
+is($controls{lastfm_artist_level}{guidance_signal_interpretation}, 'positive_presence', 'artist policy uses endorsement presence');
+is($controls{lastfm_artist_level}{guidance_confidence_handling}, 'ignore', 'artist policy retains its established confidence behavior');
+is($controls{lastfm_artist_level}{guidance_combination}, 'independent', 'artist policy combines independently');
 
 my $defaults = Plugins::LastFmGuidance::Provider::guidance_provider_defaults_v1();
 is($defaults->{source}, 'lastmix', 'LastMix is the provider default source');
