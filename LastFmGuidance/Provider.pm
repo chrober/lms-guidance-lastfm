@@ -424,7 +424,9 @@ sub guidance_provider_acquire_artifacts_v1 {
                 return $on_complete->({ available => 0, artifacts => [], diagnostic => 'cannot write trusted LastMix artifact' });
             }
             binmode $fh;
-            unless (print {$fh} encode_json($bundle) and close $fh) {
+            my $written = print {$fh} encode_json($bundle);
+            my $closed = close $fh;
+            unless ($written && $closed) {
                 $owned_lease->{release}->() if $owned_lease;
                 return $on_complete->({ available => 0, artifacts => [], diagnostic => 'cannot write trusted LastMix artifact' });
             }
