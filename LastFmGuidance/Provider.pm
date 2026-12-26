@@ -4,10 +4,12 @@ use strict;
 use warnings;
 use Config qw(%Config);
 use Digest::SHA qw(sha256_hex);
+use Fcntl qw(O_CREAT O_EXCL O_WRONLY);
 use File::Basename qw(dirname);
 use File::Path qw(make_path);
 use File::Spec::Functions qw(catfile);
 use File::Spec ();
+use File::Temp ();
 use JSON::PP qw(decode_json encode_json);
 use POSIX qw(strftime);
 use Slim::Utils::Prefs;
@@ -277,6 +279,16 @@ sub guidance_provider_native_spi_config_v1 {
         push @artifacts, {
             kind => 'resolved-lastfm-evidence-v1', path => $artifact->{path}, sha256 => $artifact->{sha256},
         };
+        my $lease = $trusted_context->{provider_artifact_lease_v1};
+        if (defined $lease) {
+            my $register = $trusted_context->{register_resource_lease_v1};
+            die 'LastMix artifact requires a durable host lease'
+                unless ref($lease) eq 'HASH' && $lease->{durable} && ref($lease->{guard})
+                    && ref($lease->{release}) eq 'CODE' && ref($register) eq 'CODE';
+            die 'Cannot register LastMix artifact lease' unless $register->({
+                durable=>1, guard=>$lease->{guard}, release=>$lease->{release}, resources=>[], artifacts=>\@artifacts,
+            });
+        }
     }
     else {
         $options->{store_path} = _graph_store_path();
@@ -325,13 +337,26 @@ sub guidance_provider_acquire_artifacts_v1 {
     my $sources = ref($trusted_context->{anchors}) eq 'ARRAY'
         ? [map { ref($_) eq 'HASH' ? {%$_, id=>$_->{anchor_id}} : () } @{$trusted_context->{anchors}}]
         : $trusted_context->{source_tracks};
-    return $on_complete->({ available => 0, artifacts => [], diagnostic => 'trusted LastMix artifact path is missing' })
-        unless length $path;
     return $on_complete->({ available => 0, artifacts => [], diagnostic => 'trusted LastMix source tracks are missing' })
         unless ref($sources) eq 'ARRAY';
     my $api_error = _lastmix_api_error();
     return $on_complete->({ available => 0, artifacts => [], diagnostic => $api_error })
         if length $api_error;
+    my $owned_lease;
+    unless (length $path) {
+        my $directory = eval { File::Temp::tempdir('lastmix-evidence-XXXXXXXX', DIR=>_cache_root()) };
+        return $on_complete->({available=>0, artifacts=>[], diagnostic=>'cannot create private LastMix artifact directory'})
+            unless $directory;
+        $path = catfile($directory, 'evidence.json');
+        my $released = 0;
+        $owned_lease = {durable=>1, guard=>{directory=>$directory}, release=>sub {
+            return 1 if $released;
+            unlink($path) or die 'cannot remove private LastMix artifact' if -e $path || -l $path;
+            rmdir($directory) or die 'cannot remove private LastMix artifact directory';
+            $released = 1;
+            return 1;
+        }};
+    }
 
     my (@requests, %seen_track, %seen_artist);
     for my $track (@$sources) {
@@ -387,12 +412,20 @@ sub guidance_provider_acquire_artifacts_v1 {
                 );
             }
             my $fh;
-            unless (open $fh, '>', $path) {
+            unless ($owned_lease ? sysopen($fh, $path, O_WRONLY | O_CREAT | O_EXCL, 0600) : open($fh, '>', $path)) {
+                $owned_lease->{release}->() if $owned_lease;
                 return $on_complete->({ available => 0, artifacts => [], diagnostic => 'cannot write trusted LastMix artifact' });
             }
-            print {$fh} encode_json($bundle);
-            close $fh;
-            open my $read_fh, '<', $path or return $on_complete->({ available => 0, artifacts => [], diagnostic => 'cannot verify trusted LastMix artifact' });
+            binmode $fh;
+            unless (print {$fh} encode_json($bundle) and close $fh) {
+                $owned_lease->{release}->() if $owned_lease;
+                return $on_complete->({ available => 0, artifacts => [], diagnostic => 'cannot write trusted LastMix artifact' });
+            }
+            my $read_fh;
+            unless (open $read_fh, '<', $path) {
+                $owned_lease->{release}->() if $owned_lease;
+                return $on_complete->({ available => 0, artifacts => [], diagnostic => 'cannot verify trusted LastMix artifact' });
+            }
             binmode $read_fh;
             local $/;
             my $sha256 = sha256_hex(<$read_fh>);
@@ -405,6 +438,7 @@ sub guidance_provider_acquire_artifacts_v1 {
                     path => $path,
                     sha256 => $sha256,
                 }],
+                ($owned_lease ? (artifact_lease_v1=>$owned_lease) : ()),
                 diagnostic => '',
                 statistics => { requests => 0 + $requests, failures => 0 + $failures, edges => scalar @edges },
             });

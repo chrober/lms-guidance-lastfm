@@ -1,6 +1,6 @@
 use strict;
 use warnings;
-use File::Temp qw(tempfile);
+use File::Temp qw(tempfile tempdir);
 use JSON::PP qw(decode_json encode_json);
 use Test::More;
 use lib '.';
@@ -226,6 +226,38 @@ is_deeply(
     } else {
         fail('recording evidence retains the exact frozen anchor and candidate IDs');
         fail('generic acquired artifact reaches the native provider');
+    }
+}
+{
+    my $cache_dir = tempdir(CLEANUP=>1);
+    local $Slim::Utils::Prefs::PREFS->{values}{cachedir} = $cache_dir;
+    my $generic_result;
+    Plugins::LastFmGuidance::Provider::guidance_provider_acquire_artifacts_v1(
+        {source=>'lastmix'}, {
+            anchors=>[{anchor_id=>'seed-1', artist=>'Seed Artist', title=>'Seed Song'}],
+            candidates=>[{candidate_id=>'candidate-1', artist=>'Related Artist', title=>'Related Song'}],
+        }, sub { $generic_result = shift });
+    ok($generic_result->{available}, 'LastMix can allocate its own private job artifact');
+    if ($generic_result->{available}) {
+        my $artifact = $generic_result->{artifacts}[0];
+        my $lease = $generic_result->{artifact_lease_v1};
+        ok(-f $artifact->{path} && ref($lease) eq 'HASH', 'provider returns a durable lease for the artifact');
+        my $registered;
+        no warnings 'redefine';
+        local *Plugins::LastFmGuidance::Provider::_provider_status_for_source = sub { {available=>1, program=>'/trusted/provider'} };
+        Plugins::LastFmGuidance::Provider::guidance_provider_native_spi_config_v1({source=>'lastmix'}, {
+            provider_artifacts=>$generic_result->{artifacts}, provider_artifact_lease_v1=>$lease,
+            register_resource_lease_v1=>sub { $registered = shift; 1 },
+        });
+        ok($registered && $registered->{durable}, 'native factory registers the artifact lease with the host');
+        ok(-f $artifact->{path}, 'native artifact remains until the host proves reader completion');
+        $registered->{release}->();
+        ok(!-e $artifact->{path}, 'release removes the private artifact');
+    } else {
+        fail($_) for ('provider returns a durable lease for the artifact',
+            'native factory registers the artifact lease with the host',
+            'native artifact remains until the host proves reader completion',
+            'release removes the private artifact');
     }
 }
 ok(
