@@ -198,6 +198,36 @@ is_deeply(
     ['candidate-1', 'candidate-1'],
     'LastMix evidence is resolved only against the bounded host candidate set',
 );
+{
+    my ($generic_fh, $generic_path) = tempfile();
+    close $generic_fh;
+    my $generic_result;
+    Plugins::LastFmGuidance::Provider::guidance_provider_acquire_artifacts_v1(
+        {source=>'lastmix'}, {
+            artifact_path=>$generic_path,
+            anchors=>[{anchor_id=>'seed-1', candidate_id=>'seed-url', artist=>'Seed Artist', title=>'Seed Song',
+                recording_mbid=>'recording-mbid-1', artist_mbids=>['artist-mbid-1']}],
+            candidates=>[{candidate_id=>'candidate-1', artist=>'Related Artist', title=>'Related Song',
+                recording_mbid=>'recording-mbid-2', artist_mbids=>['artist-mbid-2']}],
+        }, sub { $generic_result = shift });
+    ok($generic_result->{available}, 'LastMix accepts the generic frozen host cohort');
+    if ($generic_result->{available}) {
+        open my $generic_in, '<', $generic_path or die $!;
+        my $generic_artifact = decode_json(do { local $/; <$generic_in> });
+        close $generic_in;
+        ok(scalar(grep { $_->{source}{kind} eq 'recording' && $_->{source}{id} eq 'seed-1'
+                && $_->{resolved_candidate_id} eq 'candidate-1' } @{$generic_artifact->{edges}}),
+            'recording evidence retains the exact frozen anchor and candidate IDs');
+        no warnings 'redefine';
+        local *Plugins::LastFmGuidance::Provider::_provider_status_for_source = sub { {available=>1, program=>'/trusted/provider'} };
+        my $config = Plugins::LastFmGuidance::Provider::guidance_provider_native_spi_config_v1(
+            {source=>'lastmix'}, {provider_artifacts=>$generic_result->{artifacts}});
+        is_deeply($config->{artifacts}, $generic_result->{artifacts}, 'generic acquired artifact reaches the native provider');
+    } else {
+        fail('recording evidence retains the exact frozen anchor and candidate IDs');
+        fail('generic acquired artifact reaches the native provider');
+    }
+}
 ok(
     scalar(grep { $_->[1] eq 'Last.fm: got 1 similar tracks for "Seed Artist - Seed Song"' }
         @{$Slim::Utils::Log::LOGGER->{lines}}),

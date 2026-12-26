@@ -267,6 +267,10 @@ sub guidance_provider_native_spi_config_v1 {
     };
     if ($effective->{source} eq 'lastmix') {
         my $artifact = $trusted_context->{lastfm_relations_artifact};
+        if (ref($artifact) ne 'HASH' && ref($trusted_context->{provider_artifacts}) eq 'ARRAY') {
+            ($artifact) = grep { ref($_) eq 'HASH' && ($_->{kind} || '') eq 'resolved-lastfm-evidence-v1' }
+                @{$trusted_context->{provider_artifacts}};
+        }
         die 'Last.fm LastMix mode requires a trusted resolved evidence artifact'
             unless ref($artifact) eq 'HASH' && $artifact->{path} && $artifact->{sha256}
                 && ($artifact->{kind} || '') eq 'resolved-lastfm-evidence-v1';
@@ -316,7 +320,11 @@ sub guidance_provider_acquire_artifacts_v1 {
 
     $trusted_context ||= {};
     my $path = $trusted_context->{artifact_path} || '';
-    my $sources = $trusted_context->{source_tracks};
+    # The canonical job context carries both immutable identities and original
+    # Track bindings. Evidence must use the exact host-owned anchor IDs.
+    my $sources = ref($trusted_context->{anchors}) eq 'ARRAY'
+        ? [map { ref($_) eq 'HASH' ? {%$_, id=>$_->{anchor_id}} : () } @{$trusted_context->{anchors}}]
+        : $trusted_context->{source_tracks};
     return $on_complete->({ available => 0, artifacts => [], diagnostic => 'trusted LastMix artifact path is missing' })
         unless length $path;
     return $on_complete->({ available => 0, artifacts => [], diagnostic => 'trusted LastMix source tracks are missing' })
@@ -371,7 +379,8 @@ sub guidance_provider_acquire_artifacts_v1 {
                 scalar(grep { ($_->{source}{kind} || '') eq 'recording' } @edges),
                 scalar(grep { ($_->{source}{kind} || '') eq 'artist' } @edges),
             ));
-            my $candidate_tracks = $trusted_context->{candidate_tracks};
+            my $candidate_tracks = ref($trusted_context->{candidates}) eq 'ARRAY'
+                ? $trusted_context->{candidates} : $trusted_context->{candidate_tracks};
             if (ref($candidate_tracks) eq 'ARRAY') {
                 $bundle->{edges} = _resolve_candidate_edges(
                     $bundle->{edges}, $candidate_tracks,
