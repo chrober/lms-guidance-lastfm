@@ -40,6 +40,7 @@ my $descriptor = Plugins::LastFmGuidance::Provider::guidance_provider_descriptor
 is($descriptor->{protocol_version}, 1, 'publishes descriptor protocol v1');
 is($descriptor->{native_spi}{spi_version}, 3, 'native descriptor requires guidance SPI v3');
 is($descriptor->{native_spi}{protocol}, 'bliss-guidance-jsonl-v3', 'native protocol is v3');
+is($descriptor->{native_spi}{host_budget_ms}, 12000, 'host budget covers the native acquisition deadline');
 is($descriptor->{presentation}{channel_labels}{lastfm_artist}, 'GUIDANCE_LASTFM_CHANNEL_ARTIST',
     'artist channel has a provider-owned translation token');
 is($descriptor->{presentation}{explanations}{'lastfm.similar_track'}, 'GUIDANCE_LASTFM_EXPLANATION_TRACK',
