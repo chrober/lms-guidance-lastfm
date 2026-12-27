@@ -70,6 +70,8 @@ sub handler {
     my %controls = map { $_->{key} => $_ } grep { ref($_) eq 'HASH' && $_->{key} } @{$descriptor->{controls} || []};
     for my $key (_pref_keys()) {
         my $param = 'pref_' . $key;
+        $params->{$param} = 0 if !exists($params->{$param}) && $controls{$key}
+            && $controls{$key}{host_overridable} && ($controls{$key}{type} || '') eq 'boolean';
         next unless exists $params->{$param};
         $changed = 1;
         my $value = $params->{$param};

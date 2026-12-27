@@ -59,6 +59,8 @@ is(Plugins::LastFmGuidance::Settings->page,
         my $descriptor = $original->();
         push @{$descriptor->{controls}}, {key=>'future_influence',type=>'integer',minimum=>-10,maximum=>10,
             factory_default=>0,host_overridable=>1,render_as=>'number',label_token=>'FUTURE_LABEL',help_token=>'FUTURE_HELP'};
+        push @{$descriptor->{controls}}, {key=>'future_flag',type=>'boolean',factory_default=>1,
+            host_overridable=>1,label_token=>'FLAG_LABEL',help_token=>'FLAG_HELP'};
         return $descriptor;
     };
     my $params = {};
@@ -69,6 +71,10 @@ is(Plugins::LastFmGuidance::Settings->page,
     Plugins::LastFmGuidance::Settings->handler(undef, {saveSettings=>1,pref_future_influence=>-7});
     is(Slim::Utils::Prefs::preferences('plugin.guidancelastfm')->get('future_influence'), -7,
         'a new signed provider guidance setting is saved without a hard-coded key list');
+    Slim::Utils::Prefs::preferences('plugin.guidancelastfm')->set('future_flag', 1);
+    Plugins::LastFmGuidance::Settings->handler(undef, {saveSettings=>1,pref_future_influence=>0});
+    is(Slim::Utils::Prefs::preferences('plugin.guidancelastfm')->get('future_flag'), 0,
+        'an unchecked descriptor-defined checkbox is saved as false');
 }
 
 open my $template, '<', 'LastFmGuidance/HTML/EN/plugins/LastFmGuidance/settings/lastfmguidance.html'
@@ -161,7 +167,7 @@ like($template_source, qr/graph_job\.progress\.retained_lastfm_size/,
     'initial graph job status renders preformatted live retained Last.fm data usage');
 like($template_source, qr/graph_status\.database_size/,
     'initial graph status retains the separate formatted physical SQLite size');
-like($template_source, qr/name="pref_lastfm_artist_level".*id="lastfm-guidance-graph-section"/s,
+like($template_source, qr/FOREACH control IN provider_guidance_controls.*id="lastfm-guidance-graph-section"/s,
     'offline graph controls follow the complete default guidance policy');
 like($template_source, qr/UNLESS graph_job\.running \|\| graph_job\.paused/,
     'server rendering hides live job details unless maintenance is active');
