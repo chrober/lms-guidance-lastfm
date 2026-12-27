@@ -52,6 +52,25 @@ is(Plugins::LastFmGuidance::Settings->page,
     'plugins/LastFmGuidance/settings/lastfmguidance.html',
     'provider owns its separate settings template');
 
+{
+    no warnings 'redefine';
+    my $original = \&Plugins::LastFmGuidance::Provider::guidance_provider_descriptor_v1;
+    local *Plugins::LastFmGuidance::Provider::guidance_provider_descriptor_v1 = sub {
+        my $descriptor = $original->();
+        push @{$descriptor->{controls}}, {key=>'future_influence',type=>'integer',minimum=>-10,maximum=>10,
+            factory_default=>0,host_overridable=>1,render_as=>'number',label_token=>'FUTURE_LABEL',help_token=>'FUTURE_HELP'};
+        return $descriptor;
+    };
+    my $params = {};
+    Plugins::LastFmGuidance::Settings->beforeRender($params);
+    my ($future) = grep { ($_->{key} || '') eq 'future_influence' } @{$params->{provider_guidance_controls} || []};
+    is($future && $future->{label_token}, 'FUTURE_LABEL', 'a new declared guidance control appears on the provider page');
+    is($future && $future->{render_as}, 'number', 'the provider page preserves the declared control style');
+    Plugins::LastFmGuidance::Settings->handler(undef, {saveSettings=>1,pref_future_influence=>-7});
+    is(Slim::Utils::Prefs::preferences('plugin.guidancelastfm')->get('future_influence'), -7,
+        'a new signed provider guidance setting is saved without a hard-coded key list');
+}
+
 open my $template, '<', 'LastFmGuidance/HTML/EN/plugins/LastFmGuidance/settings/lastfmguidance.html'
     or die "Cannot read settings template: $!";
 my $template_source = do { local $/; <$template> };
