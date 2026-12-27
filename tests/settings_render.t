@@ -46,4 +46,12 @@ like($html, qr/HORIZON_LABEL.*class="stdedit"\s+name="pref_horizon"/s,
     'a declared numeric field renders without slider styling');
 like($html, qr/<option value="b"\s+selected[^>]*>OPTION_B<\/option>/,
     'declared enum options are localized and selected');
+my $real_controls = Plugins::LastFmGuidance::Settings::_guidance_controls(
+    Plugins::LastFmGuidance::Provider::guidance_provider_descriptor_v1(),
+    {lastfm_track_influence=>33, lastfm_artist_mode=>'bounded_influence', lastfm_artist_level=>77});
+$html = '';
+ok($template->process(\($wrappers . $source), {provider_guidance_controls=>$real_controls,
+    provider_status=>{available=>1},prefs=>{}}, \$html), 'the real Last.fm descriptor renders');
+like($html, qr/id="lastfm-guidance-defaults".*name="pref_lastfm_track_influence"[^>]*value="33".*name="pref_lastfm_artist_mode".*<option value="bounded_influence"\s+selected.*name="pref_lastfm_artist_level"[^>]*value="77".*id="lastfm-guidance-graph-section"/s,
+    'existing controls retain their order, selected values and section');
 done_testing;
