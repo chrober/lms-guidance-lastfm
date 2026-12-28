@@ -342,11 +342,23 @@ sub guidance_provider_recover_artifact_lease_v1 {
     return unless basename($path) eq 'evidence.json';
     my $directory = dirname($path);
     return unless basename($directory) =~ /\Alastmix-evidence-[A-Za-z0-9_]+\z/;
-    return if -l $directory || -l $path || !-d $directory || !-f $path;
+    return if -l $directory || -l $path;
     my $root = abs_path(_cache_root());
     my $parent = abs_path(dirname($directory));
     return unless defined($root) && defined($parent)
         && ($^O eq 'MSWin32' ? lc($root) eq lc($parent) : $root eq $parent);
+    # A previous release may have unlinked the artifact before crashing. It
+    # is safe to finish only an empty provider-owned directory in that case.
+    if (!-e $path) {
+        return unless !-e $directory || -d $directory;
+        return {durable=>1, guard=>{directory=>$directory}, resources=>[], artifacts=>[$artifact], release=>sub {
+            die 'recovered LastMix artifact reappeared' if -e $path || -l $path || -l $directory;
+            return 1 unless -e $directory;
+            rmdir($directory) or die 'cannot remove recovered LastMix artifact directory';
+            return 1;
+        }};
+    }
+    return unless -d $directory && -f $path;
     my @dir_stat = lstat($directory);
     my @file_stat = lstat($path);
     return unless @dir_stat && @file_stat;

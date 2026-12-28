@@ -295,6 +295,20 @@ is_deeply(
     ok(!-e $artifact->{path}, 'recovered release removes the exact artifact');
     ok($lease->{release}->(), 'recovered release is idempotent in the same process');
 }
+{
+    my $cache_dir = tempdir(CLEANUP=>1);
+    local $Slim::Utils::Prefs::PREFS->{values}{cachedir} = $cache_dir;
+    my $result;
+    Plugins::LastFmGuidance::Provider::guidance_provider_acquire_artifacts_v1(
+        {source=>'lastmix'}, {anchors=>[{anchor_id=>'seed-1',artist=>'Seed Artist',title=>'Seed Song'}],
+            candidates=>[{candidate_id=>'candidate-1',artist=>'Related Artist',title=>'Related Song'}]},
+        sub { $result=shift });
+    my $artifact = $result->{artifacts}[0];
+    unlink $artifact->{path} or die $!;
+    my $lease = Plugins::LastFmGuidance::Provider::guidance_provider_recover_artifact_lease_v1([$artifact]);
+    ok($lease && $lease->{release}->(), 'recovery completes an interrupted unlink before removing the empty directory');
+    ok(!-d File::Basename::dirname($artifact->{path}), 'interrupted cleanup leaves no directory behind');
+}
 ok(
     scalar(grep { $_->[1] eq 'Last.fm: got 1 similar tracks for "Seed Artist - Seed Song"' }
         @{$Slim::Utils::Log::LOGGER->{lines}}),
