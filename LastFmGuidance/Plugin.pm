@@ -241,6 +241,7 @@ sub guidance_provider_status_v1 { return Plugins::LastFmGuidance::Provider::guid
 sub guidance_provider_native_spi_config_v1 { shift; return Plugins::LastFmGuidance::Provider::guidance_provider_native_spi_config_v1(@_); }
 sub guidance_provider_process_environment_v1 { shift; return Plugins::LastFmGuidance::Provider::guidance_provider_process_environment_v1(@_); }
 sub guidance_provider_acquire_artifacts_v1 { shift; return Plugins::LastFmGuidance::Provider::guidance_provider_acquire_artifacts_v1(@_); }
+sub guidance_provider_recover_artifact_lease_v1 { shift; return Plugins::LastFmGuidance::Provider::guidance_provider_recover_artifact_lease_v1(@_); }
 sub guidance_provider_log_events_v1 { shift; return Plugins::LastFmGuidance::Provider::guidance_provider_log_events_v1(@_); }
 sub graph_job_status { require Plugins::LastFmGuidance::GraphJobs; return Plugins::LastFmGuidance::GraphJobs::status(); }
 sub start_graph_update { require Plugins::LastFmGuidance::GraphJobs; return Plugins::LastFmGuidance::GraphJobs::start_update(); }

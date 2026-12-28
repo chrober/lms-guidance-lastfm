@@ -5,7 +5,8 @@ use warnings;
 use Config qw(%Config);
 use Digest::SHA qw(sha256_hex);
 use Fcntl qw(O_CREAT O_EXCL O_WRONLY);
-use File::Basename qw(dirname);
+use File::Basename qw(dirname basename);
+use Cwd qw(abs_path);
 use File::Path qw(make_path);
 use File::Spec::Functions qw(catfile);
 use File::Spec ();
@@ -327,6 +328,51 @@ sub guidance_provider_native_spi_config_v1 {
         # SQLite/cache work and the SPI response around that network budget.
         timeout_ms => 10000,
     };
+}
+
+sub guidance_provider_recover_artifact_lease_v1 {
+    my $artifacts = shift;
+    return unless ref($artifacts) eq 'ARRAY' && @$artifacts == 1;
+    my $artifact = $artifacts->[0];
+    return unless ref($artifact) eq 'HASH'
+        && ($artifact->{kind} || '') eq 'resolved-lastfm-evidence-v1'
+        && defined($artifact->{path}) && !ref($artifact->{path})
+        && ($artifact->{sha256} || '') =~ /\A[0-9a-f]{64}\z/;
+    my $path = $artifact->{path};
+    return unless basename($path) eq 'evidence.json';
+    my $directory = dirname($path);
+    return unless basename($directory) =~ /\Alastmix-evidence-[A-Za-z0-9_]+\z/;
+    return if -l $directory || -l $path || !-d $directory || !-f $path;
+    my $root = abs_path(_cache_root());
+    my $parent = abs_path(dirname($directory));
+    return unless defined($root) && defined($parent)
+        && ($^O eq 'MSWin32' ? lc($root) eq lc($parent) : $root eq $parent);
+    my @dir_stat = lstat($directory);
+    my @file_stat = lstat($path);
+    return unless @dir_stat && @file_stat;
+    my $check = sub {
+        return 0 if -l $directory || -l $path || !-d $directory || !-f $path;
+        my @d = lstat($directory);
+        my @f = lstat($path);
+        return 0 unless @d && @f && $d[0] == $dir_stat[0] && $d[1] == $dir_stat[1]
+            && $f[0] == $file_stat[0] && $f[1] == $file_stat[1];
+        open my $fh, '<:raw', $path or return 0;
+        my @opened = stat($fh);
+        my $digest = eval { Digest::SHA->new(256)->addfile($fh)->hexdigest };
+        close $fh;
+        return @opened && $opened[0] == $f[0] && $opened[1] == $f[1]
+            && defined($digest) && $digest eq $artifact->{sha256};
+    };
+    return unless $check->();
+    my $released = 0;
+    return {durable=>1, guard=>{directory=>$directory}, resources=>[], artifacts=>[$artifact], release=>sub {
+        return 1 if $released;
+        die 'recovered LastMix artifact changed' unless $check->();
+        unlink($path) or die 'cannot remove recovered LastMix artifact';
+        rmdir($directory) or die 'cannot remove recovered LastMix artifact directory';
+        $released = 1;
+        return 1;
+    }};
 }
 
 sub guidance_provider_acquire_artifacts_v1 {

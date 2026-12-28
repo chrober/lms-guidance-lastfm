@@ -254,6 +254,24 @@ is_deeply(
         });
         ok($registered && $registered->{durable}, 'native factory registers the artifact lease with the host');
         ok(-f $artifact->{path}, 'native artifact remains until the host proves reader completion');
+        my $recover = Plugins::LastFmGuidance::Provider->can('guidance_provider_recover_artifact_lease_v1');
+        my $recovered = $recover && $recover->([$artifact]);
+        ok(ref($recovered) eq 'HASH' && ref($recovered->{release}) eq 'CODE',
+            'the provider reconstructs a lease for its own matching artifact');
+        ok(-f $artifact->{path}, 'lease reconstruction itself does not delete the artifact');
+        ok(!$recover || !$recover->([{%$artifact, sha256=>('0' x 64)}]),
+            'a mismatching digest cannot reconstruct a lease');
+        ok(!$recover || !$recover->([{%$artifact, path=>'/tmp/untrusted/evidence.json'}]),
+            'an outside path cannot reconstruct a provider lease');
+        if ($recovered) {
+            open my $tamper, '>>', $artifact->{path} or die $!;
+            print {$tamper} 'tampered';
+            close $tamper;
+            my $released = eval { $recovered->{release}->(); 1 };
+            ok(!$released && -f $artifact->{path}, 'a changed artifact is retained during recovery');
+        } else {
+            fail('a changed artifact is retained during recovery');
+        }
         $registered->{release}->();
         ok(!-e $artifact->{path}, 'release removes the private artifact');
     } else {
@@ -262,6 +280,20 @@ is_deeply(
             'native artifact remains until the host proves reader completion',
             'release removes the private artifact');
     }
+}
+{
+    my $cache_dir = tempdir(CLEANUP=>1);
+    local $Slim::Utils::Prefs::PREFS->{values}{cachedir} = $cache_dir;
+    my $result;
+    Plugins::LastFmGuidance::Provider::guidance_provider_acquire_artifacts_v1(
+        {source=>'lastmix'}, {anchors=>[{anchor_id=>'seed-1',artist=>'Seed Artist',title=>'Seed Song'}],
+            candidates=>[{candidate_id=>'candidate-1',artist=>'Related Artist',title=>'Related Song'}]},
+        sub { $result=shift });
+    my $artifact = $result->{artifacts}[0];
+    my $lease = Plugins::LastFmGuidance::Provider::guidance_provider_recover_artifact_lease_v1([$artifact]);
+    ok($lease && $lease->{release}->(), 'a verified recovered lease releases its artifact');
+    ok(!-e $artifact->{path}, 'recovered release removes the exact artifact');
+    ok($lease->{release}->(), 'recovered release is idempotent in the same process');
 }
 ok(
     scalar(grep { $_->[1] eq 'Last.fm: got 1 similar tracks for "Seed Artist - Seed Song"' }

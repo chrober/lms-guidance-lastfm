@@ -197,4 +197,15 @@ is($descriptor->{provider_id}, 'lastfm', 'plugin forwards the public provider de
     is_deeply(\@received, [$policy, $context], 'plugin removes its class invocant before forwarding environment arguments');
 }
 
+{
+    no warnings qw(redefine once);
+    my @received;
+    local *Plugins::LastFmGuidance::Provider::guidance_provider_recover_artifact_lease_v1 = sub { @received = @_; return {durable=>1} };
+    my $artifacts = [{kind=>'fixture'}];
+    my $method = Plugins::LastFmGuidance::Plugin->can('guidance_provider_recover_artifact_lease_v1');
+    my $lease = $method && $method->('Plugins::LastFmGuidance::Plugin', $artifacts);
+    ok(ref($lease) eq 'HASH' && $lease->{durable}, 'plugin exposes provider-owned lease recovery');
+    is_deeply(\@received, [$artifacts], 'recovery receives artifact descriptors without the class invocant');
+}
+
 done_testing;
