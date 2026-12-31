@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0
+
+- Provide Last.fm similarity guidance through SPIv3.
+- Support provider-owned artifacts and safe resource lease recovery.
+
 ## 0.3.12
 
 - Retain WARN as the default plugin log level.
