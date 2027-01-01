@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.1
 
 - Retain LastMix artist observations in the local graph without changing direct
   API observations or enabling the full offline-library update in LastMix mode.
