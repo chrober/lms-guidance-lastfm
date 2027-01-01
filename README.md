@@ -68,7 +68,7 @@ Select one source on the plugin's settings page:
 | **[LastMix](https://github.com/michaelherger/LastMix)** | Reuse Last.fm similarity information from an existing [LastMix](https://github.com/michaelherger/LastMix) setup | [LastMix](https://github.com/michaelherger/LastMix) must be installed; online similarity lookups require a Pro-backed API key |
 | **API Key** | Access Last.fm directly, maintain a local artist-similarity library, and use offline-preferred retrieval | An API key whose owner has an active Last.fm Pro subscription for similarity lookups |
 
-In **[LastMix](https://github.com/michaelherger/LastMix)** mode, the Lyrion provider obtains observations through [LastMix](https://github.com/michaelherger/LastMix); the host resolves them to the local candidate inventory. In **API Key** mode, the native provider obtains the needed source relationships during preparation and scores candidates without further network requests for that job. Newly fetched artist relations are persisted asynchronously, outside the guidance response path.
+In **[LastMix](https://github.com/michaelherger/LastMix)** mode, the Lyrion provider obtains observations through [LastMix](https://github.com/michaelherger/LastMix); the host resolves them to the local candidate inventory. Artist responses are also saved asynchronously in the local graph without additional lookups. In **API Key** mode, the native provider obtains the needed source relationships during preparation and scores candidates without further network requests for that job. Artist persistence happens outside the guidance response path.
 
 For API Key mode, you can select an API key configured directly in this provider or an existing **custom** API key saved in [LastMix](https://github.com/michaelherger/LastMix). [LastMix](https://github.com/michaelherger/LastMix) does not have to be enabled merely to reuse its saved custom key. Its custom-key checkbox and shared secret are not required. The selected key must exist; a missing key does not silently fall back to another one. If both plugins use the same key, they also share its request limits.
 
@@ -123,7 +123,7 @@ The API Key source supports a local, provider-owned SQLite **artist-similarity g
 - **Track similarities:** These use a separate, short-lived JSON cache; they are **not** stored permanently in the SQLite artist graph. Do not assume all track similarities will be available offline.
 - **Missing or expired data:** The provider degrades gracefully to partial or neutral guidance instead of blocking a Bliss result.
 - **Offline preferred is not strict offline-only:** The public settings expose **Online with cache** and **Offline preferred**. A strict offline-only mode is reserved for controlled testing, not a supported user-interface option under the current Last.fm terms.
-- **[LastMix](https://github.com/michaelherger/LastMix) mode:** Does not use, populate, maintain, or report the API Key source's offline SQLite graph.
+- **[LastMix](https://github.com/michaelherger/LastMix) mode:** Successful non-empty artist responses can populate the graph, subject to the configured scope and storage budget. This mode does not read the graph for guidance or offer the full library update. LastMix provides at most 25 artists per source; a smaller configured storage limit is respected. LastMix observations are retained separately with their local receipt time; the age of a cached response itself is unknown. A limited LastMix response never shortens or revalidates an API Key observation. Failed or empty responses do not replace stored data.
 
 ### Local graph management
 
@@ -157,17 +157,17 @@ The native implementation is [`bliss-guidance-lastfm`](https://github.com/chrobe
 flowchart LR
     LastMix["LastMix"] -->|"LastMix source"| Provider["Last.fm Guidance"]
     API["Last.fm API"] -->|"API Key source"| Provider
-    Provider <--> Cache[("Local artist similarities<br/>(API Key mode)")]
+    Provider <--> Cache[("Local artist similarities<br/>(API Key reads; both sources write)")]
     Provider -->|"Track and artist similarity guidance"| Host["Better Call Bliss<br/>or Bliss Mixer Lab"]
 ```
 
-Last.fm Guidance gets related-track and related-artist information either through [LastMix](https://github.com/michaelherger/LastMix) or directly from the Last.fm API. With the API Key source, artist similarities can also be stored locally. Better Call Bliss or Bliss Mixer Lab uses this extra guidance to shortlist and rank tracks within the Bliss-eligible local candidate pool; only those host plugins create mixes or change playlists and queues.
+Last.fm Guidance gets related-track and related-artist information either through [LastMix](https://github.com/michaelherger/LastMix) or directly from the Last.fm API. Both sources can store artist similarities locally; only the API Key source reads the graph for guidance. Better Call Bliss or Bliss Mixer Lab uses this extra guidance to shortlist and rank tracks within the Bliss-eligible local candidate pool; only those host plugins create mixes or change playlists and queues.
 
 ### Offline graph maintenance internals
 
 The **Update offline Last.fm library** action snapshots distinct contributors from the local Lyrion library, including available MusicBrainz artist IDs, then starts native synchronization asynchronously. The update reports per-artist progress, request/cache/change counts, pauses, errors, timing, and completion without requiring a settings-page reload.
 
-Local-only artist scope checks current library membership before retaining matches; a background membership refresh keeps the graph aligned with newly added artists. When membership is unavailable, newly fetched artist observations are queued without delaying guidance. The provider retries them after a library scan or server restart, using the current storage policy and membership; queued Last.fm data counts towards the configured retained-data limit. Track similarities remain in the separate track cache rather than the SQLite artist graph.
+Local-only artist scope checks current library membership before retaining matches; a background membership refresh keeps the graph aligned with newly added artists, including after LastMix writes when the library is available. When membership is unavailable, newly fetched artist observations are queued without delaying guidance. The provider retries them after a library scan or server restart, using the current storage policy and membership; queued Last.fm data counts towards the configured retained-data limit. Track similarities remain in the separate track cache rather than the SQLite artist graph.
 
 Detached persistence workers write diagnostic reports under the provider cache and notify the plugin over a loopback-only socket. The plugin consumes those reports through Lyrion's event loop without an idle polling timer; reports left while Lyrion is unavailable are recovered on the next startup. If a notification is lost, a later notification or restart recovers the remaining reports.
 

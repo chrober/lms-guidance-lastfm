@@ -34,6 +34,15 @@ sub drain {
                 }
             }
         } else {
+            if ($info && ($data->{event} || '') eq 'lastmix_artist_stored'
+                && defined $data->{artist} && !ref($data->{artist})
+                && defined $data->{stored} && $data->{stored} =~ /^\d+$/) {
+                my $artist = substr($data->{artist}, 0, 512);
+                $artist =~ s/[\r\n\x00-\x1f]+/ /g;
+                eval { $info->('Last.fm: stored ' . $data->{stored} . ' similar artists for "' . $artist . '" from LastMix'); 1 } or next;
+                unlink $path;
+                next;
+            }
             if ($info && ($data->{event} || '') eq 'artist_deferred' && defined $data->{artist} && !ref($data->{artist})) {
                 my $artist = substr($data->{artist}, 0, 512);
                 $artist =~ s/[\r\n\x00-\x1f]+/ /g;

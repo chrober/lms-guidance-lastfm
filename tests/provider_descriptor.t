@@ -192,6 +192,23 @@ ok($acquisition->{available}, 'LastMix acquisition completes as an available pro
 is($acquisition->{artifacts}[0]{kind}, 'resolved-lastfm-evidence-v1', 'LastMix acquisition returns a candidate-resolved evidence artifact');
 my $artifact_text = do { open my $fh, '<', $artifact_path or die $!; local $/; <$fh> };
 my $artifact = decode_json($artifact_text);
+cmp_ok($artifact->{artist_observations}[0]{observed_at_ms}, '>', 0, 'LastMix observation has a local receipt timestamp');
+delete $artifact->{artist_observations}[0]{observed_at_ms};
+is_deeply($artifact->{artist_observations}, [{
+    artist => 'Seed Artist', artist_mbid => 'artist-mbid-1',
+    similar => [{name => 'Related Artist', mbid => 'artist-mbid-2', score => 0.8}],
+}], 'LastMix artifact retains complete artist observations for background graph persistence');
+{
+    no warnings 'redefine';
+    local *Plugins::LastMix::LFM::getSimilarArtists = sub { $_[1]->({error => 8}) };
+    my ($failed_fh, $failed_path) = tempfile(); close $failed_fh;
+    my $failed;
+    Plugins::LastFmGuidance::Provider::guidance_provider_acquire_artifacts_v1(
+        {source => 'lastmix'}, {source_tracks => [{id => 'seed', artist => 'Seed Artist'}], artifact_path => $failed_path},
+        sub { $failed = shift });
+    my $failed_artifact = decode_json(do { open my $fh, '<', $failed_path or die $!; local $/; <$fh> });
+    is_deeply($failed_artifact->{artist_observations}, [], 'failed LastMix artist lookup creates no graph observation');
+}
 is(scalar @{$artifact->{edges}}, 2, 'LastMix acquisition writes one resolved recording and artist observation per candidate');
 is_deeply(
     [ map { $_->{resolved_candidate_id} } @{$artifact->{edges}} ],
@@ -225,6 +242,9 @@ is_deeply(
                 anchors=>[], anchor_tracks=>[], candidate_tracks=>[]});
         is_deeply($config->{artifacts}, $generic_result->{artifacts}, 'generic acquired artifact reaches the native provider');
         ok($config->{options}{include_seed_artist}, 'frozen job bindings retain Lab source-artist continuity');
+        ok($config->{options}{store_path}, 'LastMix background persistence receives the trusted graph path');
+        ok($config->{options}{budget_bytes}, 'LastMix background persistence receives the configured data budget');
+        ok($config->{options}{storage_scope}, 'LastMix background persistence receives the configured artist scope');
     } else {
         fail('recording evidence retains the exact frozen anchor and candidate IDs');
         fail('generic acquired artifact reaches the native provider');
@@ -327,6 +347,28 @@ is_deeply(
 );
 my $status = Plugins::LastFmGuidance::Provider::guidance_provider_status_v1();
 is($status->{reason}, 'native_binary_missing', 'missing native binary is reported before a host can start the provider');
+
+{
+    my ($binary_fh, $binary_path) = tempfile();
+    close $binary_fh;
+    chmod 0755, $binary_path;
+    no warnings 'redefine';
+    local *Plugins::LastFmGuidance::Provider::_program_path = sub { return $binary_path };
+    local *Plugins::LastFmGuidance::Provider::_binary_version = sub {
+        return '{"provider_id":"lastfm-guidance","spi_version":3,"acquisition_modes":["artifact","direct"],"channel_policies":{"lastfm_track":["bounded_influence"],"lastfm_artist":["bounded_influence","target_share"]}}';
+    };
+    $Slim::Utils::Prefs::PREFS->set(source => 'lastmix');
+    is(Plugins::LastFmGuidance::Provider::guidance_provider_status_v1()->{reason}, 'native_binary_incompatible',
+        'LastMix mode rejects a native provider that cannot persist artist observations');
+    {
+        no warnings 'redefine';
+        local *Plugins::LastFmGuidance::Provider::_binary_version = sub {
+            return '{"provider_id":"lastfm-guidance","spi_version":3,"acquisition_modes":["artifact","direct"],"offline_graph_schema_version":3,"lastmix_artist_persistence":true,"graph_commands":["status","sync","compact","delete"],"channel_policies":{"lastfm_track":["bounded_influence"],"lastfm_artist":["bounded_influence","target_share"]}}';
+        };
+        ok(Plugins::LastFmGuidance::Provider::guidance_provider_status_v1()->{available},
+            'LastMix mode accepts the artist-persistence-capable native provider');
+    }
+}
 
 {
     my ($binary_fh, $binary_path) = tempfile();

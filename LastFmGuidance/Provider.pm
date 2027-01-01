@@ -13,6 +13,7 @@ use File::Spec ();
 use File::Temp ();
 use JSON::PP qw(decode_json encode_json);
 use POSIX qw(strftime);
+use Time::HiRes ();
 use Slim::Utils::Prefs;
 
 my $prefs = Slim::Utils::Prefs::preferences('plugin.guidancelastfm');
@@ -184,6 +185,11 @@ sub _provider_status_for_source {
         unless _binary_metadata_compatible($version);
 
     if (($source || '') eq 'lastmix') {
+        my $metadata = eval { decode_json($version || '') };
+        return { available => 0, reason => 'native_binary_incompatible', program => $program }
+            unless ref($metadata) eq 'HASH' && $metadata->{lastmix_artist_persistence}
+                && ($metadata->{offline_graph_schema_version} || 0) == 3
+                && _binary_graph_compatible($version);
         return { available => 0, reason => 'lastmix_unavailable', program => $program }
             unless _lastmix_available();
         my $api_error = _lastmix_api_error();
@@ -210,7 +216,8 @@ sub _binary_graph_compatible {
     my ($version) = @_;
     my $metadata = eval { decode_json($version || '') };
     return 0 unless ref($metadata) eq 'HASH';
-    return 0 unless ($metadata->{offline_graph_schema_version} || 0) == 2;
+    return 0 unless ($metadata->{offline_graph_schema_version} || 0) == 2
+        || ($metadata->{offline_graph_schema_version} || 0) == 3;
     my %commands = map { $_ => 1 }
         grep { defined $_ && !ref($_) }
         @{ref($metadata->{graph_commands}) eq 'ARRAY' ? $metadata->{graph_commands} : []};
@@ -269,6 +276,13 @@ sub guidance_provider_native_spi_config_v1 {
         lastfm_artist_level => $effective->{lastfm_artist_level},
         diagnostic_level => _diagnostic_level(),
     };
+    $options->{store_path} = _graph_store_path();
+    my $library_db = _library_db_path();
+    $options->{library_db_path} = $library_db if length $library_db;
+    $options->{legacy_cache_path} = _legacy_cache_path();
+    $options->{storage_scope} = $defaults->{storage_scope};
+    $options->{artist_result_limit} = 0 + $defaults->{artist_result_limit};
+    $options->{budget_bytes} = 0 + $defaults->{data_budget_mb} * 1_000_000;
     # A host supplying the complete frozen Track bindings supports the
     # established source-artist continuity policy without host-name checks.
     $options->{include_seed_artist} = JSON::PP::true
@@ -276,6 +290,7 @@ sub guidance_provider_native_spi_config_v1 {
             && ref($trusted_context->{anchor_tracks}) eq 'ARRAY'
             && ref($trusted_context->{candidate_tracks}) eq 'ARRAY';
     if ($effective->{source} eq 'lastmix') {
+        $options->{lastmix_graph_persistence} = JSON::PP::true;
         my $artifact = $trusted_context->{lastfm_relations_artifact};
         if (ref($artifact) ne 'HASH' && ref($trusted_context->{provider_artifacts}) eq 'ARRAY') {
             ($artifact) = grep { ref($_) eq 'HASH' && ($_->{kind} || '') eq 'resolved-lastfm-evidence-v1' }
@@ -299,14 +314,7 @@ sub guidance_provider_native_spi_config_v1 {
         }
     }
     else {
-        $options->{store_path} = _graph_store_path();
-        my $library_db = _library_db_path();
-        $options->{library_db_path} = $library_db if length $library_db;
-        $options->{legacy_cache_path} = _legacy_cache_path();
         $options->{retrieval_policy} = $defaults->{retrieval_policy};
-        $options->{storage_scope} = $defaults->{storage_scope};
-        $options->{artist_result_limit} = 0 + $defaults->{artist_result_limit};
-        $options->{budget_bytes} = 0 + $defaults->{data_budget_mb} * 1_000_000;
         for my $key (qw(artist_refresh_days empty_artist_refresh_days)) {
             $options->{$key} = 0 + $defaults->{$key} if $defaults->{$key};
         }
@@ -442,6 +450,7 @@ sub guidance_provider_acquire_artifacts_v1 {
     }
 
     my @edges;
+    my @artist_observations;
     my @errors;
     my $requests = 0;
     my $failures = 0;
@@ -461,6 +470,7 @@ sub guidance_provider_acquire_artifacts_v1 {
                     error_codes => \@errors,
                 }],
                 edges => \@edges,
+                artist_observations => \@artist_observations,
             };
             _log_info(sprintf(
                 'Last.fm guidance prepared: requests=%d, cache hits=0, failures=%d, track relations=%d, artist relations=%d',
@@ -562,14 +572,20 @@ sub guidance_provider_acquire_artifacts_v1 {
             my $rank = 0;
             my $similar = $result->{similarartists}{artist};
             $similar = [] unless ref($similar) eq 'ARRAY';
+            my @stored_similar;
             for my $artist (@$similar) {
                 next unless ref($artist) eq 'HASH' && $artist->{name};
                 last if ++$rank > 25;
+                push @stored_similar, { name => $artist->{name}, mbid => $artist->{mbid}, score => $artist->{match} };
                 my $source_entity = _artist_entity($source->{artist}, $source->{artist_mbid});
                 my $candidate = _artist_entity($artist->{name}, $artist->{mbid});
                 push @edges, _edge('LastMix artist.getSimilar', $source_entity, $candidate, 'endpoint_local', $rank, $artist->{match});
                 push @edges, _edge('LastMix artist.getSimilar', $source_entity, $candidate, 'collection_fallback', $rank, $artist->{match});
             }
+            push @artist_observations, {
+                artist => $source->{artist}, artist_mbid => $source->{artist_mbid}, similar => \@stored_similar,
+                observed_at_ms => int(Time::HiRes::time() * 1000),
+            } if @stored_similar;
             _log_info(sprintf('Last.fm: got %d similar artists for "%s"', $rank, $source->{artist}));
             if (@$similar) {
                 _log_debug(sprintf('Last.fm similar artists for "%s" (%d): %s',
