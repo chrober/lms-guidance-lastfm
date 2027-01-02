@@ -603,10 +603,13 @@ sub guidance_provider_acquire_artifacts_v1 {
             my $rank = 0;
             my $similar = $result->{similarartists}{artist};
             $similar = [] unless ref($similar) eq 'ARRAY';
+            my $artist_limit = $defaults->{artist_result_limit} && $defaults->{artist_result_limit} < 25
+                ? $defaults->{artist_result_limit} : 25;
             my @stored_similar;
             for my $artist (@$similar) {
                 next unless ref($artist) eq 'HASH' && $artist->{name};
-                last if ++$rank > 25;
+                last if $rank >= $artist_limit;
+                ++$rank;
                 push @stored_similar, { name => $artist->{name}, mbid => $artist->{mbid}, score => $artist->{match} };
                 my $source_entity = _artist_entity($source->{artist}, $source->{artist_mbid});
                 my $candidate = _artist_entity($artist->{name}, $artist->{mbid});
@@ -623,7 +626,7 @@ sub guidance_provider_acquire_artifacts_v1 {
                 _log_debug(sprintf('Last.fm similar artists for "%s" (%d): %s',
                     $source->{artist}, $rank,
                     join(', ', map { ($_->{name} || '')
-                        . (defined $_->{match} ? ' (' . $_->{match} . ')' : '') } @$similar[0 .. ($#$similar < 24 ? $#$similar : 24)])));
+                            . (defined $_->{match} ? ' (' . $_->{match} . ')' : '') } @$similar[0 .. ($#$similar < $artist_limit - 1 ? $#$similar : $artist_limit - 1)])));
             }
             $next->();
         }, { artist => $source->{artist}, mbid => $source->{artist_mbid} });

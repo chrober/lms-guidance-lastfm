@@ -276,6 +276,21 @@ is_deeply($artifact->{artist_observations}, [{
     is(scalar @{$bundle->{artist_observations}}, 0, 'malformed response is not persisted as an empty result');
     unlink $path;
 }
+{
+    no warnings 'redefine';
+    local *Plugins::LastFmGuidance::Provider::_read_artist_cache = sub { $_[1]->([]) };
+    local *Plugins::LastMix::LFM::getSimilarArtists = sub { $_[1]->({similarartists=>{artist=>[
+        {name=>'One',match=>0.9},{name=>'Two',match=>0.8}]}}) };
+    $Slim::Utils::Prefs::PREFS->set(artist_result_limit=>1);
+    my ($fh, $path) = tempfile(); close $fh;
+    Plugins::LastFmGuidance::Provider::guidance_provider_acquire_artifacts_v1(
+        {source=>'lastmix'}, {source_tracks=>[{id=>'seed',artist=>'Seed Artist'}],artifact_path=>$path}, sub {});
+    my $bundle = decode_json(do {open my $in, '<', $path or die $!; local $/; <$in>});
+    is(scalar @{$bundle->{edges}}, 2, 'LastMix guidance honors a smaller configured artist limit');
+    is(scalar @{$bundle->{artist_observations}[0]{similar}}, 1, 'LastMix stores only the configured artist limit');
+    $Slim::Utils::Prefs::PREFS->set(artist_result_limit=>undef);
+    unlink $path;
+}
 is(scalar @{$artifact->{edges}}, 2, 'LastMix acquisition writes one resolved recording and artist observation per candidate');
 is_deeply(
     [ map { $_->{resolved_candidate_id} } @{$artifact->{edges}} ],
