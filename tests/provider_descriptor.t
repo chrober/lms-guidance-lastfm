@@ -35,6 +35,8 @@ use lib '.';
 }
 
 require 'LastFmGuidance/Provider.pm';
+require 'LastFmGuidance/LastMixCache.pm';
+$INC{'Plugins/LastFmGuidance/LastMixCache.pm'} = 'LastFmGuidance/LastMixCache.pm';
 
 my $descriptor = Plugins::LastFmGuidance::Provider::guidance_provider_descriptor_v1();
 is($descriptor->{protocol_version}, 1, 'publishes descriptor protocol v1');
@@ -170,6 +172,53 @@ is(Plugins::LastFmGuidance::Provider::_lastmix_api_error(), '',
 }
 is(Plugins::LastFmGuidance::Provider::_lastmix_api_error(), '', 'runtime check recovers when method is restored');
 
+{
+    no warnings 'redefine';
+    my $artist_calls = 0;
+    local *Plugins::LastFmGuidance::Provider::_read_artist_cache = sub {
+        my ($artists, $callback) = @_;
+        $callback->([{index=>0, direct=>{source=>'api_key', validated_at=>time(), expires_at=>time()+3600,
+            requested_limit=>100, actual_result_count=>1, empty=>0,
+            results=>[{name=>'Cached Artist',mbid=>'cached-id',rank=>1,score=>0.9}]}}]);
+    };
+    local *Plugins::LastMix::LFM::getSimilarArtists = sub { $artist_calls++; $_[1]->({error=>8}) };
+    my ($fh, $path) = tempfile(); close $fh;
+    my $result;
+    Plugins::LastFmGuidance::Provider::guidance_provider_acquire_artifacts_v1(
+        {source=>'lastmix'}, {source_tracks=>[{id=>'seed',artist=>'Seed Artist'}],artifact_path=>$path},
+        sub { $result=shift });
+    ok($result->{available}, 'cached artist evidence completes acquisition');
+    is($artist_calls, 0, 'fresh cached artist evidence avoids LastMix artist requests');
+    my $bundle = decode_json(do {open my $in, '<', $path or die $!; local $/; <$in>});
+    is(scalar @{$bundle->{edges}}, 2, 'cached artist produces the two existing evidence contexts');
+    is(scalar @{$bundle->{artist_observations}}, 0, 'reading cached evidence does not persist it again');
+    unlink $path;
+}
+{
+    no warnings 'redefine';
+    local *Plugins::LastFmGuidance::Provider::_read_artist_cache = sub {
+        $_[1]->([{index=>0, direct=>{source=>'api_key',validated_at=>time()-10000,expires_at=>1,
+            requested_limit=>25,actual_result_count=>1,empty=>0,
+            results=>[{name=>'Old Artist',rank=>1,score=>0.5}]}}]);
+    };
+    local *Plugins::LastMix::LFM::getSimilarArtists = sub { $_[1]->({error=>8}) };
+    $Slim::Utils::Prefs::PREFS->set(retrieval_policy=>'offline_preferred');
+    my ($fh, $path) = tempfile(); close $fh;
+    my $result;
+    Plugins::LastFmGuidance::Provider::guidance_provider_acquire_artifacts_v1(
+        {source=>'lastmix'}, {source_tracks=>[{id=>'seed',artist=>'Seed Artist'}],artifact_path=>$path}, sub {$result=shift});
+    my $bundle = decode_json(do {open my $in, '<', $path or die $!; local $/; <$in>});
+    is(scalar @{$bundle->{edges}}, 2, 'offline-preferred uses stale artist evidence after LastMix fails');
+    is($bundle->{providers}[0]{failure_count}, 1, 'LastMix failure remains visible when stale data is used');
+    $Slim::Utils::Prefs::PREFS->set(retrieval_policy=>'online_with_cache');
+    Plugins::LastFmGuidance::Provider::guidance_provider_acquire_artifacts_v1(
+        {source=>'lastmix'}, {source_tracks=>[{id=>'seed',artist=>'Seed Artist'}],artifact_path=>$path}, sub {$result=shift});
+    $bundle = decode_json(do {open my $in, '<', $path or die $!; local $/; <$in>});
+    is(scalar @{$bundle->{edges}}, 0, 'online-with-cache does not use stale data after LastMix fails');
+    unlink $path;
+    $Slim::Utils::Prefs::PREFS->set(retrieval_policy=>undef);
+}
+
 my ($artifact_fh, $artifact_path) = tempfile();
 close $artifact_fh;
 my $acquisition;
@@ -208,6 +257,24 @@ is_deeply($artifact->{artist_observations}, [{
         sub { $failed = shift });
     my $failed_artifact = decode_json(do { open my $fh, '<', $failed_path or die $!; local $/; <$fh> });
     is_deeply($failed_artifact->{artist_observations}, [], 'failed LastMix artist lookup creates no graph observation');
+}
+{
+    no warnings 'redefine';
+    local *Plugins::LastFmGuidance::Provider::_read_artist_cache = sub { $_[1]->([]) };
+    my $response = {similarartists=>{artist=>[]}};
+    local *Plugins::LastMix::LFM::getSimilarArtists = sub { $_[1]->($response) };
+    my ($fh, $path) = tempfile(); close $fh;
+    my $result;
+    Plugins::LastFmGuidance::Provider::guidance_provider_acquire_artifacts_v1(
+        {source=>'lastmix'}, {source_tracks=>[{id=>'seed',artist=>'Seed Artist'}],artifact_path=>$path}, sub {$result=shift});
+    my $bundle = decode_json(do {open my $in, '<', $path or die $!; local $/; <$in>});
+    ok($bundle->{artist_observations}[0]{valid_empty}, 'a validated empty LastMix response is persisted for its retry interval');
+    $response = {similarartists=>{}};
+    Plugins::LastFmGuidance::Provider::guidance_provider_acquire_artifacts_v1(
+        {source=>'lastmix'}, {source_tracks=>[{id=>'seed',artist=>'Seed Artist'}],artifact_path=>$path}, sub {$result=shift});
+    $bundle = decode_json(do {open my $in, '<', $path or die $!; local $/; <$in>});
+    is(scalar @{$bundle->{artist_observations}}, 0, 'malformed response is not persisted as an empty result');
+    unlink $path;
 }
 is(scalar @{$artifact->{edges}}, 2, 'LastMix acquisition writes one resolved recording and artist observation per candidate');
 is_deeply(
@@ -365,8 +432,15 @@ is($status->{reason}, 'native_binary_missing', 'missing native binary is reporte
         local *Plugins::LastFmGuidance::Provider::_binary_version = sub {
             return '{"provider_id":"lastfm-guidance","spi_version":3,"acquisition_modes":["artifact","direct"],"offline_graph_schema_version":3,"lastmix_artist_persistence":true,"graph_commands":["status","sync","compact","delete"],"channel_policies":{"lastfm_track":["bounded_influence"],"lastfm_artist":["bounded_influence","target_share"]}}';
         };
+        is(Plugins::LastFmGuidance::Provider::guidance_provider_status_v1()->{reason}, 'native_binary_incompatible',
+            'LastMix mode rejects a provider without the cache lookup capability');
+    }
+    {
+        local *Plugins::LastFmGuidance::Provider::_binary_version = sub {
+            return '{"provider_id":"lastfm-guidance","spi_version":3,"acquisition_modes":["artifact","direct"],"offline_graph_schema_version":4,"lastmix_artist_persistence":true,"lastmix_artist_cache_lookup":true,"graph_commands":["status","sync","compact","delete"],"channel_policies":{"lastfm_track":["bounded_influence"],"lastfm_artist":["bounded_influence","target_share"]}}';
+        };
         ok(Plugins::LastFmGuidance::Provider::guidance_provider_status_v1()->{available},
-            'LastMix mode accepts the artist-persistence-capable native provider');
+            'LastMix mode accepts the cache-capable native provider');
     }
 }
 

@@ -188,7 +188,8 @@ sub _provider_status_for_source {
         my $metadata = eval { decode_json($version || '') };
         return { available => 0, reason => 'native_binary_incompatible', program => $program }
             unless ref($metadata) eq 'HASH' && $metadata->{lastmix_artist_persistence}
-                && ($metadata->{offline_graph_schema_version} || 0) == 3
+                && $metadata->{lastmix_artist_cache_lookup}
+                && ($metadata->{offline_graph_schema_version} || 0) == 4
                 && _binary_graph_compatible($version);
         return { available => 0, reason => 'lastmix_unavailable', program => $program }
             unless _lastmix_available();
@@ -217,7 +218,8 @@ sub _binary_graph_compatible {
     my $metadata = eval { decode_json($version || '') };
     return 0 unless ref($metadata) eq 'HASH';
     return 0 unless ($metadata->{offline_graph_schema_version} || 0) == 2
-        || ($metadata->{offline_graph_schema_version} || 0) == 3;
+        || ($metadata->{offline_graph_schema_version} || 0) == 3
+        || ($metadata->{offline_graph_schema_version} || 0) == 4;
     my %commands = map { $_ => 1 }
         grep { defined $_ && !ref($_) }
         @{ref($metadata->{graph_commands}) eq 'ARRAY' ? $metadata->{graph_commands} : []};
@@ -440,11 +442,12 @@ sub guidance_provider_acquire_artifacts_v1 {
         if (length $artist && length $title && !$seen_track{$track_key}++) {
             push @requests, { kind => 'track', %$track };
         }
-        my $artist_key = _normalize($artist);
-        if (length $artist_key && !$seen_artist{$artist_key}++) {
+        my $artist_mbid = ref($track->{artist_mbids}) eq 'ARRAY' ? $track->{artist_mbids}[0] : undef;
+        my $artist_key = _artist_lookup_key($artist, $artist_mbid);
+        if (length $artist && length $artist_key && !$seen_artist{$artist_key}++) {
             push @requests, {
                 kind => 'artist', artist => $artist,
-                artist_mbid => ref($track->{artist_mbids}) eq 'ARRAY' ? $track->{artist_mbids}[0] : undef,
+                artist_mbid => $artist_mbid,
             };
         }
     }
@@ -453,11 +456,24 @@ sub guidance_provider_acquire_artifacts_v1 {
     my @artist_observations;
     my @errors;
     my $requests = 0;
+    my $cache_hits = 0;
     my $failures = 0;
+    my %cached_artists;
+    my $defaults = guidance_provider_defaults_v1();
+    my $append_cached = sub {
+        my ($source, $observation) = @_;
+        for my $artist (@{$observation->{results}}) {
+            next unless ref($artist) eq 'HASH' && $artist->{name};
+            my $source_entity = _artist_entity($source->{artist}, $source->{artist_mbid});
+            my $candidate = _artist_entity($artist->{name}, $artist->{mbid});
+            push @edges, _edge('LastMix artist.getSimilar', $source_entity, $candidate, 'endpoint_local', $artist->{rank}, $artist->{score});
+            push @edges, _edge('LastMix artist.getSimilar', $source_entity, $candidate, 'collection_fallback', $artist->{rank}, $artist->{score});
+        }
+    };
     my $next;
     $next = sub {
         unless (@requests) {
-            my $state = $failures ? (@edges ? 'partial' : 'failed') : 'fresh';
+            my $state = $failures ? ((@edges || $cache_hits) ? 'partial' : 'failed') : 'fresh';
             my $bundle = {
                 schema_version => 1,
                 frozen_at => strftime('%Y-%m-%dT%H:%M:%SZ', gmtime(time())),
@@ -473,8 +489,9 @@ sub guidance_provider_acquire_artifacts_v1 {
                 artist_observations => \@artist_observations,
             };
             _log_info(sprintf(
-                'Last.fm guidance prepared: requests=%d, cache hits=0, failures=%d, track relations=%d, artist relations=%d',
+                'Last.fm guidance prepared: requests=%d, cache hits=%d, failures=%d, track relations=%d, artist relations=%d',
                 $requests,
+                $cache_hits,
                 $failures,
                 scalar(grep { ($_->{source}{kind} || '') eq 'recording' } @edges),
                 scalar(grep { ($_->{source}{kind} || '') eq 'artist' } @edges),
@@ -522,8 +539,8 @@ sub guidance_provider_acquire_artifacts_v1 {
         }
 
         my $source = shift @requests;
-        $requests++;
         if ($source->{kind} eq 'track') {
+            $requests++;
             _log_info(sprintf('Last.fm: requesting similar tracks for "%s - %s"%s',
                 $source->{artist}, $source->{title},
                 $source->{recording_mbid} ? ' using recording MBID ' . $source->{recording_mbid} : ''));
@@ -559,14 +576,28 @@ sub guidance_provider_acquire_artifacts_v1 {
                 artist => $source->{artist}, title => $source->{title}, mbid => $source->{recording_mbid},
             });
         }
+        my $cached = $cached_artists{_artist_lookup_key($source->{artist}, $source->{artist_mbid})};
+        if ($cached && $cached->{fresh}) {
+            $cache_hits++;
+            _log_debug(sprintf('Last.fm artist cache hit for "%s" (%s)', $source->{artist}, $cached->{source}));
+            $append_cached->($source, $cached);
+            return $next->();
+        }
+        $requests++;
         _log_info(sprintf('Last.fm: requesting similar artists for "%s"%s',
             $source->{artist}, $source->{artist_mbid} ? ' using artist MBID ' . $source->{artist_mbid} : ''));
         return Plugins::LastMix::LFM->getSimilarArtists(sub {
             my $result = shift;
             _log_debug('Last.fm response JSON: ' . _safe_json($result));
-            if (!ref($result) || ref($result) ne 'HASH' || $result->{error}) {
+            if (!ref($result) || ref($result) ne 'HASH' || $result->{error}
+                    || ref($result->{similarartists}) ne 'HASH' || ref($result->{similarartists}{artist}) ne 'ARRAY') {
                 _log_warning(sprintf('Last.fm request failed for similar artists "%s"; continuing without this result',
                     $source->{artist}));
+                if ($cached && ($defaults->{retrieval_policy} || '') eq 'offline_preferred') {
+                    _log_debug(sprintf('Last.fm: using stale artist cache for "%s" after lookup failure', $source->{artist}));
+                    $cache_hits++;
+                    $append_cached->($source, $cached);
+                }
                 $failures++; push @errors, 'LASTFM_ARTIST_FAILED'; return $next->();
             }
             my $rank = 0;
@@ -585,7 +616,8 @@ sub guidance_provider_acquire_artifacts_v1 {
             push @artist_observations, {
                 artist => $source->{artist}, artist_mbid => $source->{artist_mbid}, similar => \@stored_similar,
                 observed_at_ms => int(Time::HiRes::time() * 1000),
-            } if @stored_similar;
+                (!@$similar ? (valid_empty => JSON::PP::true) : ()),
+            } if @stored_similar || !@$similar;
             _log_info(sprintf('Last.fm: got %d similar artists for "%s"', $rank, $source->{artist}));
             if (@$similar) {
                 _log_debug(sprintf('Last.fm similar artists for "%s" (%d): %s',
@@ -596,7 +628,30 @@ sub guidance_provider_acquire_artifacts_v1 {
             $next->();
         }, { artist => $source->{artist}, mbid => $source->{artist_mbid} });
     };
-    $next->();
+    my @artist_sources = grep { $_->{kind} eq 'artist' } @requests;
+    _read_artist_cache(\@artist_sources, sub {
+        my ($rows) = @_;
+        for my $row (@{ref($rows) eq 'ARRAY' ? $rows : []}) {
+            next unless ref($row) eq 'HASH' && defined($row->{index}) && $row->{index} =~ /^\d+$/
+                && $row->{index} < @artist_sources;
+            my $selected = Plugins::LastFmGuidance::LastMixCache::select($row, $defaults, time());
+            my $source = $artist_sources[$row->{index}];
+            $cached_artists{_artist_lookup_key($source->{artist}, $source->{artist_mbid})} = $selected if $selected;
+        }
+        $next->();
+    });
+}
+
+sub _artist_lookup_key {
+    my ($artist, $mbid) = @_;
+    return defined($mbid) && length($mbid) ? 'mbid:' . lc($mbid) : _normalize($artist);
+}
+
+sub _read_artist_cache {
+    my ($sources, $callback) = @_;
+    require Plugins::LastFmGuidance::LastMixCache;
+    my @artists = map { { name => $_->{artist}, mbid => $_->{artist_mbid} } } @$sources;
+    Plugins::LastFmGuidance::LastMixCache::read_async(_program_path(), _graph_store_path(), _cache_root(), \@artists, $callback);
 }
 
 sub guidance_provider_log_events_v1 {

@@ -34,7 +34,7 @@ sub beforeRender {
     $params->{lastmix_available} = Plugins::LastFmGuidance::Provider::_lastmix_available() ? 1 : 0;
     my $lastmix_key = Slim::Utils::Prefs::preferences('plugin.lastmix')->get('apiKey');
     $params->{lastmix_key_available} = defined($lastmix_key) && $lastmix_key =~ /\S/ ? 1 : 0;
-    if (($params->{provider_defaults}{source} || '') eq 'api_key') {
+    {
         require Plugins::LastFmGuidance::GraphJobs;
         $params->{graph_job} = Plugins::LastFmGuidance::GraphJobs::status();
         $params->{graph_status} = Plugins::LastFmGuidance::GraphJobs::graph_status();
@@ -44,10 +44,6 @@ sub beforeRender {
         $params->{graph_status}{budget_rejected_at} = Plugins::LastFmGuidance::PersistenceLog::last_budget_rejection(catfile(Plugins::LastFmGuidance::Provider::_cache_root(), 'persistence-errors'));
         $params->{graph_job}{progress}{retained_lastfm_size} =
             _format_bytes($params->{graph_job}{progress}{retained_lastfm_bytes});
-    }
-    else {
-        $params->{graph_job} = {};
-        $params->{graph_status} = {};
     }
 }
 

@@ -114,16 +114,12 @@ sub start_compact {
     return { ok => 0, error => 'library_scan_running' }
         if eval { require Slim::Music::Import; Slim::Music::Import->stillScanning };
     my $defaults = Plugins::LastFmGuidance::Provider::guidance_provider_defaults_v1();
-    return { ok => 0, error => 'api_key_source_required' }
-        unless ($defaults->{source} || '') eq 'api_key';
     my $provider_status = Plugins::LastFmGuidance::Provider::guidance_provider_status_v1();
     return { ok => 0, error => $provider_status->{reason} || 'provider_unavailable' }
         unless $provider_status->{available};
     my $metadata = eval { decode_json($provider_status->{version} || '') };
     return { ok => 0, error => 'native_cleanup_capability_missing' }
         unless ref($metadata) eq 'HASH' && $metadata->{artist_graph_cleanup};
-    my $api_key = Plugins::LastFmGuidance::Provider::_api_key();
-    return { ok => 0, error => 'api_key_missing' } unless length $api_key;
     my $snapshot = eval {
         Plugins::LastFmGuidance::LibrarySnapshot::write_snapshot(
             Plugins::LastFmGuidance::Provider::_root_snapshot_path()
@@ -147,7 +143,6 @@ sub start_compact {
         or return { ok => 0, error => 'cannot_open_error_file' };
     close $progress;
     close $errors;
-    local $ENV{BLISS_GUIDANCE_LASTFM_API_KEY} = $api_key;
     $process = eval {
         _start_native_graph_process(
             Plugins::LastFmGuidance::Provider::_program_path(),
@@ -167,8 +162,6 @@ sub start_compact {
 sub delete_graph {
     return { ok => 0, error => 'already_running' } if $process && $process->alive;
     my $defaults = Plugins::LastFmGuidance::Provider::guidance_provider_defaults_v1();
-    return { ok => 0, error => 'api_key_source_required' }
-        unless ($defaults->{source} || '') eq 'api_key';
     my $provider_status = Plugins::LastFmGuidance::Provider::guidance_provider_status_v1();
     return { ok => 0, error => $provider_status->{reason} || 'provider_unavailable' }
         unless $provider_status->{available};
@@ -287,8 +280,6 @@ sub graph_status {
 
 sub _read_graph_status {
     my $defaults = Plugins::LastFmGuidance::Provider::guidance_provider_defaults_v1();
-    return { state => 'unavailable' }
-        unless ($defaults->{source} || '') eq 'api_key';
     my $provider_status = Plugins::LastFmGuidance::Provider::guidance_provider_status_v1();
     return { state => 'unavailable' } unless $provider_status->{available};
     my $request_path = Plugins::LastFmGuidance::Provider::_graph_request_path() . '.status';

@@ -39,9 +39,10 @@ my $directory = tempdir(CLEANUP => 1);
     our $ARTIST_REFRESH = 0;
     our $EMPTY_REFRESH = 0;
     our $CLEANUP_CAPABLE = 1;
+    our $SOURCE = 'api_key';
     sub guidance_provider_defaults_v1 {
         return {
-            source => 'api_key', retrieval_policy => 'online_with_cache',
+            source => $SOURCE, retrieval_policy => 'online_with_cache',
             storage_scope => 'all_returned_artists', artist_result_limit => 25,
             data_budget_mb => 100,
             artist_refresh_days => $ARTIST_REFRESH, empty_artist_refresh_days => $EMPTY_REFRESH,
@@ -96,6 +97,15 @@ require 'LastFmGuidance/GraphJobs.pm';
 }
 
 local $ENV{BLISS_GUIDANCE_LASTFM_API_KEY};
+$Plugins::LastFmGuidance::Provider::SOURCE = 'lastmix';
+$Plugins::LastFmGuidance::Provider::API_KEY = '';
+is(Plugins::LastFmGuidance::GraphJobs::start_update()->{error}, 'api_key_source_required', 'LastMix must not start a full library scan');
+ok(Plugins::LastFmGuidance::GraphJobs::start_compact()->{ok}, 'LastMix can compact its saved database without an API key');
+$Proc::Background::ALIVE = 0;
+Plugins::LastFmGuidance::GraphJobs::status();
+$Plugins::LastFmGuidance::Provider::SOURCE = 'api_key';
+$Plugins::LastFmGuidance::Provider::API_KEY = 'private-test-key';
+$Proc::Background::ALIVE = 1;
 $Plugins::LastFmGuidance::Provider::AVAILABLE = 0;
 my $unavailable = Plugins::LastFmGuidance::GraphJobs::start_update();
 is($unavailable->{error}, 'native_graph_capability_missing',

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.2
+
+- Use stored artist similarities before consulting LastMix, with the same
+  retrieval, refresh, scope and storage settings as API Key mode.
+- Preserve wider API Key results independently of LastMix's 25-artist limit;
+  retain confirmed empty LastMix results for the configured retry interval.
+- Show offline graph status and maintenance in LastMix mode while keeping the
+  full library update disabled for that source.
+
 ## 0.4.1
 
 - Retain LastMix artist observations in the local graph without changing direct

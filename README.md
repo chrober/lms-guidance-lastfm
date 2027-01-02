@@ -34,14 +34,14 @@ Enable the provider in **Better Call Bliss** to add Last.fm evidence to its rout
 
 *"I take my Raspberry Pi music server with me and won't always have an internet connection."*
 
-With the **API Key** source, you can download artist similarity information for your library while connected to the internet and retain it locally. **Offline preferred** can then use previously stored artist relationships when remote access is unavailable. This is a secondary feature, not a prerequisite for using the provider.
+With **API Key**, you can collect artist similarity information for your library while connected to the internet. Both sources can use saved artist relationships, including with **Offline preferred** when a lookup fails. This is a secondary feature, not a prerequisite for using the provider.
 
 ## Key features
 
 - **Similar-track guidance:** Last.fm's track relationships can influence the host's selection.
 - **Similar-artist guidance:** Artist relationships offer a complementary view of musical similarity.
 - **Two sources:** Reuse information from the separately installed **[LastMix](https://github.com/michaelherger/LastMix)** plugin, or query Last.fm directly with an **API Key**.
-- **Local artist-similarity library:** With the API Key source, fetch and store artist relationships for use across sessions, including offline-preferred use.
+- **Local artist-similarity library:** Both sources can store and reuse artist relationships across sessions; the API Key source also supports a full library update.
 - **Background updates and maintenance:** Inspect artist-graph coverage, update locally stored data, pause/resume or cancel updates, compact storage, or delete the graph with confirmation.
 - **Host-controlled guidance:** Each compatible Bliss host discovers the provider but keeps it disabled until you enable it.
 - **Graceful fallback:** Missing Last.fm information, API errors, rate limits, or loss of network access do not prevent Bliss-only music selection.
@@ -68,7 +68,7 @@ Select one source on the plugin's settings page:
 | **[LastMix](https://github.com/michaelherger/LastMix)** | Reuse Last.fm similarity information from an existing [LastMix](https://github.com/michaelherger/LastMix) setup | [LastMix](https://github.com/michaelherger/LastMix) must be installed; online similarity lookups require a Pro-backed API key |
 | **API Key** | Access Last.fm directly, maintain a local artist-similarity library, and use offline-preferred retrieval | An API key whose owner has an active Last.fm Pro subscription for similarity lookups |
 
-In **[LastMix](https://github.com/michaelherger/LastMix)** mode, the Lyrion provider obtains observations through [LastMix](https://github.com/michaelherger/LastMix); the host resolves them to the local candidate inventory. Artist responses are also saved asynchronously in the local graph without additional lookups. In **API Key** mode, the native provider obtains the needed source relationships during preparation and scores candidates without further network requests for that job. Artist persistence happens outside the guidance response path.
+In **[LastMix](https://github.com/michaelherger/LastMix)** mode, the provider checks the local artist graph first and consults LastMix when needed; the host resolves the resulting evidence to its eligible candidates. New artist responses are saved asynchronously. In **API Key** mode, the native provider obtains the needed relationships during preparation. Artist persistence happens outside the guidance response path.
 
 For API Key mode, you can select an API key configured directly in this provider or an existing **custom** API key saved in [LastMix](https://github.com/michaelherger/LastMix). [LastMix](https://github.com/michaelherger/LastMix) does not have to be enabled merely to reuse its saved custom key. Its custom-key checkbox and shared secret are not required. The selected key must exist; a missing key does not silently fall back to another one. If both plugins use the same key, they also share its request limits.
 
@@ -107,7 +107,7 @@ To try Last.fm guidance in an ordinary online listening session:
 
 ## Optional: keep artist similarities for offline listening
 
-The API Key source supports a local, provider-owned SQLite **artist-similarity graph**. It is useful on a server that sometimes loses internet access—for example, a Raspberry Pi taken on a trip—but does not change the provider's primary purpose of guiding music selection.
+Both sources use a local, provider-owned SQLite **artist-similarity graph**. It is useful on a server that sometimes loses internet access—for example, a Raspberry Pi taken on a trip—but does not change the provider's primary purpose of guiding music selection.
 
 ### Prepare an offline-friendly library
 
@@ -120,10 +120,10 @@ The API Key source supports a local, provider-owned SQLite **artist-similarity g
 ### What works offline—and what doesn't?
 
 - **Artist similarities:** Previously stored relationships can be used without an active internet connection, subject to availability and the selected retrieval policy.
-- **Track similarities:** These use a separate, short-lived JSON cache; they are **not** stored permanently in the SQLite artist graph. Do not assume all track similarities will be available offline.
+- **Track similarities:** These use transient caches (including LastMix's own cache when selected); they are **not** stored permanently in the SQLite artist graph. Do not assume all track similarities will be available offline.
 - **Missing or expired data:** The provider degrades gracefully to partial or neutral guidance instead of blocking a Bliss result.
 - **Offline preferred is not strict offline-only:** The public settings expose **Online with cache** and **Offline preferred**. A strict offline-only mode is reserved for controlled testing, not a supported user-interface option under the current Last.fm terms.
-- **[LastMix](https://github.com/michaelherger/LastMix) mode:** Successful non-empty artist responses can populate the graph, subject to the configured scope and storage budget. This mode does not read the graph for guidance or offer the full library update. LastMix provides at most 25 artists per source; a smaller configured storage limit is respected. LastMix observations are retained separately with their local receipt time; the age of a cached response itself is unknown. A limited LastMix response never shortens or revalidates an API Key observation. Failed or empty responses do not replace stored data.
+- **[LastMix](https://github.com/michaelherger/LastMix) mode:** The provider reads stored artist relationships and persists successful responses, including confirmed empty results. Full library updates remain disabled in this mode. LastMix supplies at most 25 artists per source, regardless of a larger configured limit. Its local receipt time does not reveal the age of data already cached by LastMix. LastMix observations remain separate and never shorten or revalidate an API Key observation; failed lookups do not replace either.
 
 ### Local graph management
 
@@ -134,7 +134,7 @@ The settings page shows graph coverage, physical SQLite footprint, and a separat
 ### Refresh and storage limits
 
 - Optional refresh targets govern when results and empty results are checked again. With the fields empty, Last.fm freshness headers are used where available, falling back to **30 days for results** and **7 days for empty results**.
-- A custom refresh target affects manual updates and direct guidance preparation; it **does not schedule periodic updates**.
+- A custom refresh target affects guidance acquisition and manual API Key updates; it **does not schedule periodic updates**. LastMix does not expose HTTP cache headers: its automatic intervals are measured from local receipt, and a repeated lookup may still return LastMix's own cached response.
 - The default retained-data budget is **100 decimal MB**. It applies to a defined representation of retained Last.fm data rather than simply the physical size of the SQLite file. Track-result value data in the separate JSON cache also contributes to the budget.
 - Last.fm's [API terms](https://www.last.fm/api/tos) require prior written consent to exceed its **100 MB reasonable-usage cap**. The plugin's displayed accounting is an estimate, **not a compliance certification**.
 - The cache supports HTTP revalidation but does not yet interpret every cache directive. Concurrent writers may race between separate budget checks.
@@ -157,11 +157,11 @@ The native implementation is [`bliss-guidance-lastfm`](https://github.com/chrobe
 flowchart LR
     LastMix["LastMix"] -->|"LastMix source"| Provider["Last.fm Guidance"]
     API["Last.fm API"] -->|"API Key source"| Provider
-    Provider <--> Cache[("Local artist similarities<br/>(API Key reads; both sources write)")]
+    Provider <--> Cache[("Local artist similarities<br/>(both sources read and write)")]
     Provider -->|"Track and artist similarity guidance"| Host["Better Call Bliss<br/>or Bliss Mixer Lab"]
 ```
 
-Last.fm Guidance gets related-track and related-artist information either through [LastMix](https://github.com/michaelherger/LastMix) or directly from the Last.fm API. Both sources can store artist similarities locally; only the API Key source reads the graph for guidance. Better Call Bliss or Bliss Mixer Lab uses this extra guidance to shortlist and rank tracks within the Bliss-eligible local candidate pool; only those host plugins create mixes or change playlists and queues.
+Last.fm Guidance gets related-track and related-artist information either through [LastMix](https://github.com/michaelherger/LastMix) or directly from the Last.fm API. Both sources read and store artist similarities locally. Better Call Bliss or Bliss Mixer Lab uses this extra guidance to shortlist and rank tracks within the Bliss-eligible local candidate pool; only those host plugins create mixes or change playlists and queues.
 
 ### Offline graph maintenance internals
 

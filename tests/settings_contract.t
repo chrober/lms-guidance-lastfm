@@ -34,6 +34,11 @@ use lib '.';
         return $params;
     }
     $INC{'Slim/Web/Settings.pm'} = __FILE__;
+
+    package Plugins::LastFmGuidance::GraphJobs;
+    sub status { return {progress=>{}} }
+    sub graph_status { return {state=>'available',database_bytes=>2000,retained_lastfm_bytes=>1000} }
+    $INC{'Plugins/LastFmGuidance/GraphJobs.pm'} = __FILE__;
 }
 
 require 'LastFmGuidance/Provider.pm';
@@ -44,8 +49,10 @@ require 'LastFmGuidance/Settings.pm';
 
 my $render_params = {};
 Plugins::LastFmGuidance::Settings->beforeRender($render_params);
-ok(!exists $INC{'Plugins/LastFmGuidance/GraphJobs.pm'},
-    'rendering LastMix settings does not load or inspect the offline graph job');
+is($render_params->{graph_status}{state}, 'available',
+    'LastMix settings include the existing graph status');
+is($render_params->{graph_status}{database_size}, '2.0 kB',
+    'LastMix settings format the existing graph size');
 
 is(Plugins::LastFmGuidance::Settings->name, 'PLUGIN_LASTFMGUIDANCE_NAME', 'provider has its own settings title');
 is(Plugins::LastFmGuidance::Settings->page,
@@ -150,7 +157,12 @@ like($template_source, qr/id="lastfm-guidance-job-error"[^>]*>\[% graph_job\.err
     'a page reload renders a recorded native-start error outside the live fields');
 like($template_source, qr/lastfm-guidance-job-error.*result\.error/s,
     'settings page keeps an early native-start error visible without live fields');
-like($template_source, qr/lastfm-guidance-graph-section/, 'graph controls have API-key-only conditional visibility');
+unlike($template_source, qr/graph\.style\.display\s*=\s*source\.value/,
+    'graph settings remain available with either source');
+like($template_source, qr/lastfm-guidance-start[^\n]*disabled.*source\.value\s*!==\s*'api_key'/,
+    'full library update is disabled for LastMix');
+like($template_source, qr/PLUGIN_LASTFMGUIDANCE_LASTMIX_LIMIT_NOTE/,
+    'LastMix result limit is explained beside the setting');
 like($template_source, qr/graph_status\.retained_lastfm_size/,
     'initial graph status renders preformatted retained Last.fm data size');
 is(Plugins::LastFmGuidance::Settings::_budget_full(100_000_000, 100), 1, 'usage at the configured limit is full');

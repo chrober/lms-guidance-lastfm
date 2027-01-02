@@ -73,6 +73,7 @@
                 <option value="online_with_cache" [% IF prefs.retrieval_policy == 'online_with_cache' %]selected[% END %]>[% "PLUGIN_LASTFMGUIDANCE_POLICY_ONLINE" | string %]</option>
                 <option value="offline_preferred" [% IF prefs.retrieval_policy == 'offline_preferred' %]selected[% END %]>[% "PLUGIN_LASTFMGUIDANCE_POLICY_OFFLINE_PREFERRED" | string %]</option>
             </select>
+            <p id="lastfm-guidance-lastmix-cache-note">[% 'PLUGIN_LASTFMGUIDANCE_LASTMIX_CACHE_NOTE' | string %]</p>
         [% END %]
 
         [% WRAPPER settingGroup title="PLUGIN_LASTFMGUIDANCE_STORAGE_SCOPE" desc="PLUGIN_LASTFMGUIDANCE_STORAGE_SCOPE_DESC" %]
@@ -84,6 +85,7 @@
 
         [% WRAPPER settingGroup title="PLUGIN_LASTFMGUIDANCE_ARTIST_RESULT_LIMIT" desc="PLUGIN_LASTFMGUIDANCE_ARTIST_RESULT_LIMIT_DESC" %]
             <input type="number" min="1" step="1" class="stdedit optional-number-autosize" name="pref_artist_result_limit" id="lastfm-guidance-artist-result-limit" value="[% IF prefs.artist_result_limit %][% prefs.artist_result_limit %][% END %]" placeholder="[% 'PLUGIN_LASTFMGUIDANCE_ARTIST_LIMIT_UNLIMITED' | string %]" size="8">
+            <p id="lastfm-guidance-lastmix-limit-note">[% 'PLUGIN_LASTFMGUIDANCE_LASTMIX_LIMIT_NOTE' | string %]</p>
         [% END %]
 
         [% WRAPPER settingGroup title="PLUGIN_LASTFMGUIDANCE_ARTIST_REFRESH" desc="PLUGIN_LASTFMGUIDANCE_ARTIST_REFRESH_DESC" %]
@@ -121,7 +123,7 @@
                 </div>
                 <p id="lastfm-guidance-job-error" style="color:#c9302c">[% graph_job.error %]</p>
                 <p id="lastfm-guidance-cleanup-report"></p>
-                <button class="inputbutton" type="button" id="lastfm-guidance-start">[% 'PLUGIN_LASTFMGUIDANCE_START_UPDATE' | string %]</button>
+                <button class="inputbutton" type="button" id="lastfm-guidance-start" [% IF prefs.source != 'api_key' %]disabled[% END %]>[% 'PLUGIN_LASTFMGUIDANCE_START_UPDATE' | string %]</button>
                 <button class="inputbutton" type="button" id="lastfm-guidance-pause" style="display:none">[% 'PLUGIN_LASTFMGUIDANCE_PAUSE_UPDATE' | string %]</button>
                 <button class="inputbutton" type="button" id="lastfm-guidance-resume" style="display:none">[% 'PLUGIN_LASTFMGUIDANCE_RESUME_UPDATE' | string %]</button>
                 <button class="inputbutton" type="button" id="lastfm-guidance-cancel" style="display:none">[% 'PLUGIN_LASTFMGUIDANCE_CANCEL_UPDATE' | string %]</button>
@@ -170,7 +172,7 @@
     var budgetConfirm = document.getElementById('lastfm-guidance-budget-confirm');
     var savedBudget = budget ? budget.value : '';
     function updateBudgetWarning() {
-        var needsConfirmation = source.value === 'api_key' && Number(budget.value) > 100 && budget.value !== savedBudget && !budgetConfirm.checked;
+        var needsConfirmation = Number(budget.value) > 100 && budget.value !== savedBudget && !budgetConfirm.checked;
         budgetWarning.style.display = needsConfirmation ? '' : 'none';
         budget.setCustomValidity(needsConfirmation ? budgetWarning.getAttribute('data-confirm-required') : '');
     }
@@ -187,14 +189,14 @@
     function refresh() {
         apiKey.style.display = source.value === 'api_key' ? '' : 'none';
         if (keySource && ownKey) ownKey.style.display = keySource.value === 'provider' ? '' : 'none';
-        graph.style.display = source.value === 'api_key' ? '' : 'none';
+        var limitNote = document.getElementById('lastfm-guidance-lastmix-limit-note');
+        if (limitNote) limitNote.style.display = source.value === 'lastmix' ? '' : 'none';
+        var cacheNote = document.getElementById('lastfm-guidance-lastmix-cache-note');
+        if (cacheNote) cacheNote.style.display = source.value === 'lastmix' ? '' : 'none';
+        if (graphElement('lastfm-guidance-start')) graphElement('lastfm-guidance-start').disabled = source.value !== 'api_key';
         if (budget && budgetWarning && budgetConfirm) updateBudgetWarning();
-        if (source.value === 'api_key') {
-            setGraphPolling(graphRunning ? 1000 : 5000);
-            refreshGraphStatus();
-        } else {
-            stopGraphPolling();
-        }
+        setGraphPolling(graphRunning ? 1000 : 5000);
+        refreshGraphStatus();
     }
     source.addEventListener('change', refresh);
     if (keySource) keySource.addEventListener('change', refresh);
@@ -314,7 +316,7 @@
                 renderGraphStatus(response && response.result);
             }).catch(function (error) {
                 if (graphElement('lastfm-guidance-job-error')) graphElement('lastfm-guidance-job-error').textContent = error.message;
-            }).finally(function () { button.disabled = false; });
+            }).finally(function () { button.disabled = action === 'start' && source.value !== 'api_key' || action === 'compact' && graphRunning; });
         });
     }
     bindGraphAction('lastfm-guidance-start', 'start');
@@ -331,7 +333,7 @@
                 renderGraphStatus(response && response.result);
             }).catch(function (error) {
                 if (graphElement('lastfm-guidance-job-error')) graphElement('lastfm-guidance-job-error').textContent = error.message;
-            }).finally(function () { deleteButton.disabled = false; });
+            }).finally(function () { deleteButton.disabled = graphRunning; });
         });
     }
     formatInitialJobTiming();
